@@ -109,3 +109,53 @@ test('Cancelación, entradas inválidas y filtros arbitrarios no generan solicit
   await assert.rejects(query(parcels[0], [1, 2, 3, NaN], signal));
   assert.equal(calls.length, 0);
 });
+
+test('El visor omite valores fiscales, uso y superficies de origen incluso si el WFS ignora propertyName', async t => {
+  const { columns, csv, aggregate } = await import('../src/attributeData');
+  const { matches } = await import('../src/matches');
+  const { default: GeoJSON } = await import('ol/format/GeoJSON.js');
+  const { AREA_FIELD, isHiddenParcelField, metricsFor } = await import('../src/parcelPublic');
+  const raw = {
+    ...feature, properties: { ...feature.properties, CODIGO_USO: 23, DESCRIPCIO: 'ejemplo oculto',
+      Uso_inmueb: 'ejemplo oculto', USO: 'ejemplo oculto', VUT: 1212, AVALUO_TER: 2222, AVALUO_MEJ: 3434,
+      AVALUO_TOT: 5656, SUPERFICIE: 0, SUPERFIC_1: 1006, SUPERFIC_2: 1006, SUPERFIC_3: 614,
+      SUP_CART_M2: 987654321, ZONA: 'Urbana', NOMENCLATU: '010000000000000000001' },
+    geometry: { type: 'Polygon', coordinates: [[[-68.85, -32.89], [-68.85, -32.8902],
+      [-68.8498, -32.8902], [-68.8498, -32.89], [-68.85, -32.89]]] },
+  };
+  const calls = mockWfs(t, page([raw]), page([raw]), page([raw]));
+  const selected = await search(FALLBACK, 'nc', raw.properties.NOMENCLATU, signal);
+  const f = selected.items[0].feature, rows = [{feature: f, name: 'Capital'}];
+  const fields = columns(rows);
+  assert.deepEqual(fields, ['NOMENCLATU','PADRON',AREA_FIELD,'ZONA']);
+  const area = f.get(AREA_FIELD);
+  assert.ok(area > 400 && area < 430);
+  assert.equal(area, Number(metricsFor(f)!.area.toFixed(2)));
+  assert.equal(aggregate(rows,'ZONA',AREA_FIELD)[0].sum,area);
+  assert.equal(matches(f, { field: AREA_FIELD, op:'equals', value: String(area).replace('.', ',') }), true);
+  assert.equal(matches(f, { field:'*', op:'contains', value:'oculto' }), false);
+  const text = csv([fields,fields.map(key => f.get(key))]) + new GeoJSON().writeFeature(f);
+  assert.doesNotMatch(text,/SUPERFIC|VUT|AVALUO|CODIGO_USO|DESCRIPCIO|Uso_inmueb|oculto|987654321/i);
+  for (const slim of [true, false]) {
+    const result = await query(parcels[0], bbox, signal, { slim });
+    assert.equal(result.features[0].get(AREA_FIELD),area);
+  }
+  for (const call of calls) {
+    const props = call.get('propertyName')!.split(',');
+    assert.ok(props.includes('the_geom') && props.includes('NOMENCLATU'));
+    assert.ok(!props.some(isHiddenParcelField) && !props.includes(AREA_FIELD));
+  }
+});
+
+test('Las 18 fuentes y sus variantes históricas usan campos explícitos y preservan los derechos de riego', async () => {
+  const { parcelFields, isHiddenParcelField } = await import('../src/parcelPublic');
+  for (const layer of [...parcels, ...FALLBACK.filter(l=>/parcelas_|parcelario_irrigado/i.test(l.typeName)),
+    ...['lujan', 'lujan0', 'lujan1','a__LGS_GRP_oct_LUJAN_DE_CUYO0','a__LGS_GRP_oct_LUJAN_DE_CUYO1',
+      'vuturb','Secano'].map(id=>({...FALLBACK[0],parcel:undefined,typeName:'geonode:'+id}))]) {
+    const props = parcelFields(layer)!;
+    assert.ok(props.includes('the_geom') && !props.some(isHiddenParcelField), layer.typeName);
+    if (/parcelas_/i.test(layer.typeName)) assert.ok(props.includes('Uso_riego') && props.includes('Tipo_der_r'));
+  }
+  const other = FALLBACK.find(l=>l.typeName.endsWith('DEPARTAMENTOS_4326'))!;
+  assert.equal(parcelFields(other),undefined);
+});

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Polygon from 'ol/geom/Polygon.js';
 import MultiPolygon from 'ol/geom/MultiPolygon.js';
+import Point from 'ol/geom/Point.js';
 import { fromLonLat } from 'ol/proj.js';
-import { parcelDxf, parcelRings, vertexCsv } from '../src/parcelCad';
+import { parcelDxf, parcelMetrics, parcelRings, vertexCsv } from '../src/parcelCad';
 
 function box(x: number, y: number, d: number) {
   return [[x,y],[x+d,y],[x+d,y+d],[x,y+d],[x,y]].map(p=>fromLonLat(p));
@@ -33,4 +34,52 @@ test('Se rechazan polígonos vacíos o degenerados', () => {
   assert.throws(()=>parcelRings(undefined));
   assert.throws(()=>parcelRings(new Polygon([])));
   assert.throws(()=>parcelRings(new Polygon([[outer[0],outer[0],outer[1],outer[0]]])));
+});
+
+// Control rectangles transformed independently from EPSG:5344 with pyproj.
+function closed(points: number[][]) {
+  return [...points, points[0]].map(p => fromLonLat(p));
+}
+const lot = closed([
+  [-68.84503801755473, -32.88916168016981], [-68.8447174027561, -32.889161282481076],
+  [-68.84471771731634, -32.888980944527496], [-68.8450383314655, -32.8889813422135],
+]);
+const patio = closed([
+  [-68.84501667463017, -32.88914361988743], [-68.84496323884083, -32.889143553653966],
+  [-68.84496330165348, -32.88910748606313], [-68.84501673742113, -32.889107552296494],
+]);
+const annex = closed([
+  [-68.84396930158388, -32.88916035134418], [-68.84388380430926, -32.889160244643605],
+  [-68.84388393080914, -32.88908810946563], [-68.84396942801449, -32.88908821616593],
+]);
+
+test('Superficie cartográfica y perímetro en Faja 2, con actualización al editar la geometría', () => {
+  const polygon = new Polygon([lot]);
+  const original = polygon.getCoordinates();
+  const values = parcelMetrics(polygon)!;
+  assert.ok(Math.abs(values.area - 30 * 20) < 0.001);
+  assert.ok(Math.abs(values.perimeter - 100) < 0.001);
+  assert.deepEqual(polygon.getCoordinates(), original);
+  polygon.setCoordinates([annex]);
+  assert.ok(Math.abs(parcelMetrics(polygon)!.area - 64) < 0.001);
+});
+
+test('Se suman las partes, se descuentan los huecos y se miden todos los contornos', () => {
+  for (const hole of [patio, [...patio].reverse()]) {
+    const polygon = new MultiPolygon([[lot, hole], [[...annex].reverse()]]);
+    const values = parcelMetrics(polygon)!;
+    assert.ok(Math.abs(values.area - (30 * 20 - 5 * 4 + 8 * 8)) < 0.001);
+    assert.ok(Math.abs(values.perimeter - (100 + 18 + 32)) < 0.001);
+  }
+});
+
+test('No se asignan superficies a geometrías ausentes, abiertas o degeneradas', () => {
+  for (const geometry of [
+    undefined, new Point(lot[0]), new Polygon([]), new Polygon([lot.slice(0, -1)]),
+    new Polygon([[lot[0], lot[0], lot[1], lot[0]]]),
+    new Polygon([[lot[0], lot[2], lot[1], lot[3], lot[0]]]),
+    new Polygon([lot, annex]),
+    new Polygon([[lot[0], lot[1], [NaN, 0], lot[0]]]),
+    new MultiPolygon([[lot], [patio, annex]]),
+  ]) assert.equal(parcelMetrics(geometry), undefined);
 });

@@ -8,6 +8,10 @@ import { getCenter } from 'ol/extent';
 import { toLonLat } from 'ol/proj';
 import { download, nc, number, padron, place, title, value, type Hit } from './portalConfig';
 
+import { AREA_FIELD, isParcelFeature, metricsFor } from './parcelPublic';
+
+const fixed = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function Details({
   map,
   notify,
@@ -39,20 +43,19 @@ export function Details({
   const extent = geom.getExtent();
   const [x, y] = toLonLat(getCenter(extent));
   const polygon = geom.getType().endsWith('Polygon');
-  const area = getArea(geom);
+  const parcel = isParcelFeature(f);
+  const measures = parcel ? metricsFor(f) : undefined;
+  const area = parcel ? measures?.area : getArea(geom);
+  const length = parcel ? measures?.perimeter : getLength(geom);
   const address = [place(f), value(f, 'DISTRITO', 'Distrito')].filter(Boolean).join(' · ');
   const full = Object.entries(f.getProperties()).filter(
-    ([k, v]) => k !== f.getGeometryName() && v != null && String(v).trim() !== '',
+    ([k, v]) => k !== f.getGeometryName() && k !== AREA_FIELD && v != null && String(v).trim() !== '',
   );
-  const rawArea = value(f, 'SUPERFICIE');
-  const registered = rawArea && Number.isFinite(Number(rawArea)) ? number(Number(rawArea), 2) + ' m²' : rawArea;
   const rows = [
     ['Padrón de Rentas', padron(f)],
     ['Plano', value(f, 'NRO_PLANO', 'PLANO').replace(/-+$/, '')],
     ['Tipo de plano', value(f, 'TIPO_PLANO')],
-    ['Superficie del WFS', registered],
     ['Zona', value(f, 'ZONA')],
-    ['Uso', value(f, 'DESCRIPCIO', 'Uso_inmueb')],
     ['Barrio', value(f, 'BARRIO')],
     ['Manzana', value(f, 'MANZANA')],
     ['Lote', value(f, 'LOTE')],
@@ -116,12 +119,13 @@ export function Details({
         {polygon && (
           <div className="figures">
             <div>
-              <small>Área gráfica</small>
-              <b>{area > 10000 ? number(area / 10000, 3) + ' ha' : number(area, 1) + ' m²'}</b>
+              <small>{parcel ? 'Superficie cartográfica' : 'Área gráfica'}</small>
+              <b>{area == null ? 'Sin cálculo' : fixed.format(area) + ' m²'}</b>
+              {area != null && area >= 10000 && <small>{number(area / 10000, 4)} ha</small>}
             </div>
             <div>
               <small>Perímetro</small>
-              <b>{number(getLength(geom), 1)} m</b>
+              <b>{length == null ? 'Sin cálculo' : fixed.format(length) + ' m'}</b>
             </div>
           </div>
         )}
@@ -177,6 +181,7 @@ export function Details({
           Abrir el centro en Google Maps
         </a>
         <p className="note">
+          {parcel && 'Superficie y perímetro calculados sobre el polígono en POSGAR 2007 / Argentina 2 (EPSG:5344). '}
           Las medidas gráficas son aproximadas. Verificá la mensura y los antecedentes catastrales.
         </p>
       </div>

@@ -1,4 +1,5 @@
 import type Feature from 'ol/Feature';
+import { AREA_FIELD } from './parcelPublic';
 
 export type AttributeFilter = { field: string; op: 'equals' | 'contains'; value: string };
 
@@ -14,6 +15,10 @@ export function matches(feature: Feature, filter?: AttributeFilter): boolean {
   function test(key: string) {
     const raw = feature.get(key);
     if (raw == null || key === feature.getGeometryName()) return false;
+    if (key === AREA_FIELD && typeof raw === 'number') {
+      const query = expected.includes(',') ? expected.replaceAll('.', '').replace(',', '.') : expected;
+      return exact ? raw === Number(query) : raw.toFixed(2).includes(query);
+    }
     const actual = normalize(raw);
     return exact ? actual === expected : actual.includes(expected);
   }

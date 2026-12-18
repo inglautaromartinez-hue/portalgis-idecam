@@ -1,9 +1,10 @@
 import type Feature from 'ol/Feature';
+import { AREA_FIELD } from './parcelPublic';
 
 export interface AttributeRow { feature: Feature; name: string }
 const collator = new Intl.Collator('es-AR', { numeric: true, sensitivity: 'base' });
 
-const priority = ['NOMENCLATU', 'PADRON', 'PADRON_REN', 'NRO_PLANO', 'DEPARTAMEN', 'DISTRITO', 'CALLE', 'NRO_PUERTA', 'SUPERFICIE'];
+const priority = ['NOMENCLATU', 'PADRON', 'PADRON_REN', AREA_FIELD, 'NRO_PLANO', 'DEPARTAMEN', 'DISTRITO', 'CALLE', 'NRO_PUERTA'];
 export function columns(rows: AttributeRow[]) {
   const keys = new Set<string>();
   for (const { feature } of rows) {

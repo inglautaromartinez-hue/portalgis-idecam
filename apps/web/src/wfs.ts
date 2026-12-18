@@ -1,5 +1,6 @@
 import type Feature from 'ol/Feature.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
+import { parcelFields, prepareParcel, slimFields } from './parcelPublic';
 
 export interface LayerDef {
   id: string;
@@ -21,11 +22,6 @@ const CAM = 'https://geonode-cam.marketsis.com.ar/geoserver/wfs';
 const IGN = 'https://wms.ign.gob.ar/geoserver/ows';
 const crs = 'EPSG:4326';
 const geojson = new GeoJSON({ dataProjection: crs, featureProjection: 'EPSG:3857' });
-const slimFields = [
-  'NOMENCLATU', 'PADRON', 'NRO_PLANO', 'TIPO_PLANO', 'SUPERFICIE',
-  'CALLE', 'NRO_PUERTA', 'DEPARTAMEN', 'DISTRITO', 'ZONA',
-];
-
 // Identifiers checked against GeoNode and a live feature from each department.
 // The source CRS varies. These initial envelopes are outward-rounded WGS84
 // GetCapabilities bounds. A successful discovery replaces them with live ones.
@@ -224,10 +220,9 @@ export async function query(layer: LayerDef, bbox: number[] | null, signal: Abor
     outputFormat: 'application/json', srsName: crs, maxFeatures: String(limit),
   };
   if (offset) params.startIndex = String(offset);
-  if (layer.parcel) {
-    params.sortBy = 'fid_1 A';
-    if (slim) params.propertyName = ['the_geom', ...slimFields].join(',');
-  }
+  if (layer.parcel) params.sortBy = 'fid_1 A';
+  const properties = parcelFields(layer, slim);
+  if (properties) params.propertyName = properties.join(',');
   const predicates = [layer.predicate, cql].filter(Boolean);
   if (bbox) {
     if (!validBox(bbox)) throw new Error('El encuadre WFS no es válido.');
@@ -248,6 +243,7 @@ export async function query(layer: LayerDef, bbox: number[] | null, signal: Abor
   const total = Number.isFinite(count) && count >= 0 ? count : undefined;
   const partial = total !== undefined ? offset + received < total : received >= limit;
   const features = geojson.readFeatures(data).filter(f => f.getGeometry()) as Feature[];
+  for (const feature of features) prepareParcel(feature, !!properties);
   return { features, partial, received, total, missing: received - features.length };
 }
 

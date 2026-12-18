@@ -7,7 +7,8 @@ import MultiPolygon from 'ol/geom/MultiPolygon';
 import { toLonLat } from 'ol/proj';
 import { getArea, getLength } from 'ol/sphere';
 import { areaTest } from './reportArea';
-import { recommendedReportFields, reportFieldLabel } from './reportFieldProfiles';
+import { reportFields, reportFieldLabel, reportParcelMetrics } from './reportFieldProfiles';
+import { isParcelFeature, metricsFor } from './parcelPublic';
 import type { ReportBase, ReportMap } from './reportMap';
 import css from './reportPrint.css?inline';
 
@@ -53,14 +54,24 @@ function number(n: number, digits = 2) {
 
 function attributes(feature: Feature, name: string, fields: Settings['fields']) {
   const keys = feature.getKeys().filter(k => k !== feature.getGeometryName());
-  const chosen = fields === 'all' ? keys : recommendedReportFields(name, keys);
+  const chosen = reportFields(name, keys, fields, isParcelFeature(feature));
   return chosen.map(key => {
     const raw = feature.get(key);
-    const isArea = key.toUpperCase() === 'SUPERFICIE' && raw != null && String(raw).trim() !== ''
-      && keys.some(k => /^nomenclat/i.test(k)) && Number.isFinite(Number(raw));
-    const value = isArea ? number(Number(raw)) + ' m²' : String(raw ?? '—');
-    return <span className="field" key={key}><b>{reportFieldLabel(key)}</b> {value}</span>;
+    return <span className="field" key={key}><b>{reportFieldLabel(key)}</b> {String(raw ?? '—')}</span>;
   });
+}
+
+const parcelCrs = 'POSGAR 2007 / Argentina 2 (EPSG:5344)';
+
+function GeometrySummary({ feature }: { feature: Feature }) {
+  const geometry = feature.getGeometry();
+  if (!geometry?.getType().endsWith('Polygon')) return null;
+  if (isParcelFeature(feature)) return <p className="geometry">
+    {reportParcelMetrics(metricsFor(feature))}<br/><small>{parcelCrs}</small>
+  </p>;
+  return <p className="geometry">
+    Área gráfica {number(getArea(geometry))} m² · Perímetro {number(getLength(geometry))} m
+  </p>;
 }
 
 function Measurements({ list, title, coords }: { list: Feature[]; title: string; coords: boolean }) {
@@ -115,7 +126,11 @@ function Intersections({ props, capture, settings }: DocumentProps) {
     {layers.map(({ name, id, features }) => <article key={id}>
       <h3>{name} · {features.length} {features.length === 1 ? 'elemento' : 'elementos'}</h3>
       {features.length > 300 && <p>Se muestran los primeros 300 elementos.</p>}
-      <ol>{features.slice(0, 300).map((f,i) => <li key={i}>{attributes(f, name, settings.fields)}</li>)}</ol>
+      {features.some(isParcelFeature) && <p>Medidas de la parcela completa en {parcelCrs}.</p>}
+      <ol>{features.slice(0, 300).map((f,i) => <li key={i}>
+        {attributes(f, name, settings.fields)}
+        {isParcelFeature(f) && <p>{reportParcelMetrics(metricsFor(f))}</p>}
+      </li>)}</ol>
     </article>)}
   </>;
 }
@@ -167,9 +182,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       {s.fields !== 'none' && selected.length > 0 && <section className="selection">
         <h2>Identificación</h2>
         {selected.map(({name,feature},i) => <article key={i}><h3>{name}</h3>
-          {feature.getGeometry()?.getType().endsWith('Polygon') && <p className="geometry">
-            Área gráfica {number(getArea(feature.getGeometry()!))} m² · Perímetro {number(getLength(feature.getGeometry()!))} m
-          </p>}
+          <GeometrySummary feature={feature}/>
           <div className="attributes">{attributes(feature, name, s.fields)}</div>
         </article>)}
       </section>}

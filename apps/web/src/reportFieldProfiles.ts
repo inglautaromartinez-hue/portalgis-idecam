@@ -1,3 +1,5 @@
+import { AREA_FIELD, isHiddenParcelField } from './parcelPublic';
+
 const PROFILE_PATTERNS: Array<{ match: RegExp; fields: RegExp[] }> = [
   {
     match: /parcela|parcelario/i,
@@ -30,8 +32,14 @@ function internalField(field: string): boolean {
   return /^(fid|fid_\d+|gid|id|objectid|ogc_fid)$/i.test(field) || /geometry/i.test(field);
 }
 
-export function recommendedReportFields(layerName: string, fields: string[]): string[] {
-  const useful = fields.filter((field) => !internalField(field));
+export function reportFields(layerName: string, fields: string[], mode: 'all' | 'recommended' | 'none', parcel: boolean): string[] {
+  if (mode === 'none') return [];
+  // The projected area is shown once in the geometry summary, even for "all".
+  const visible = parcel
+    ? fields.filter(key => key.toUpperCase() !== AREA_FIELD && !isHiddenParcelField(key))
+    : fields;
+  if (mode === 'all') return visible;
+  const useful = visible.filter((field) => !internalField(field));
   const profile = useful.some(field => /^nomenclat/i.test(field))
     ? PROFILE_PATTERNS[0]
     : PROFILE_PATTERNS.find((item) => item.match.test(layerName));
@@ -44,6 +52,13 @@ export function recommendedReportFields(layerName: string, fields: string[]): st
     }
   }
   return (picked.length ? picked : useful).slice(0, 12);
+}
+
+const fixed = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function reportParcelMetrics(metrics: { area: number; perimeter: number } | undefined): string {
+  if (!metrics) return 'Medidas cartográficas no disponibles';
+  return `Superficie cartográfica ${fixed.format(metrics.area)} m² · Perímetro ${fixed.format(metrics.perimeter)} m`;
 }
 
 const labels: Record<string, string> = {

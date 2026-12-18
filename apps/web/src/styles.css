@@ -993,7 +993,7 @@ h2,
 }
 .figures {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.35fr 1fr;
   margin: 15px 0 10px;
   border-radius: 11px;
   background: var(--tint);
@@ -1003,6 +1003,8 @@ h2,
 }
 .figures b {
   display: block;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   font-size: 16px;
 }
 .actions {

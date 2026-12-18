@@ -28,11 +28,13 @@ Con Docker, `docker compose up --build web` inicia solo el visor. La [guía de p
 - **Comparar**. El ojo de la barra de navegación alterna la base y las capas. Podés cambiar la opacidad y el color, rotular por padrón, NC o plano y limitar el parcelario a departamentos concretos. El fondo técnico funciona sin proveedor de imágenes.
 - **Trabajar**. Abrí la tabla de una capa para filtrar el mapa, ordenar, localizar filas, resumir categorías o exportar CSV y GeoJSON. En una planilla importá los números de identificación como texto para conservar los ceros y los 21 dígitos.
 - **Medir y dibujar**. Digitalizá puntos, líneas y polígonos, modificá vértices o importá un GeoJSON WGS 84. Exportá el trabajo antes de recargar. Los dibujos son locales a la sesión y nunca se escriben en el catastro.
-- **Exportar**. La ficha permite descargar la geometría en GeoJSON y, para parcelas, DXF y CSV de vértices. Las cotas y las coordenadas CAD corresponden a POSGAR 2007 / Argentina 2, EPSG:5344, en metros, X Este e Y Norte. El área gráfica se calcula sobre la esfera y se muestra separada de la superficie alfanumérica. Los resultados son orientativos y requieren contraste con los antecedentes de mensura.
+- **Exportar**. La ficha permite descargar la geometría en GeoJSON y, para parcelas, DXF y CSV de vértices. Las cotas y las coordenadas CAD corresponden a POSGAR 2007 / Argentina 2, EPSG:5344, en metros, X Este e Y Norte. El visor calcula la superficie cartográfica y el perímetro de cada parcela con esos mismos vértices proyectados. Suma las partes y descuenta los huecos. La tabla y las descargas incluyen el campo numérico SUP_CART_M2 en m². Ante una geometría no calculable queda vacío. Los resultados son orientativos y requieren contraste con los antecedentes de mensura.
 - **Informar**. Prepará una hoja A3 o A4 con mapa, escala, norte, capas, ficha elegida, mediciones y objetos que intersectan un polígono dibujado. Verificá la vista previa antes de imprimir o guardar en PDF.
 - **Compartir**. El enlace incluye encuadre, capas, base y, si existe, la NC elegida. No guarda filtros, dibujos ni atributos completos. Quien recibe un enlace privado necesita acceso al alojamiento. Revisá los campos de los archivos antes de compartirlos.
 
 ## Fuentes y cobertura
+
+Las consultas del parcelario piden una lista explícita de atributos. Se excluyen VUT, avalúos, uso del inmueble y superficies registradas antes de alimentar el visor, los informes y las descargas. El filtro del portal no cambia la política de acceso de GeoServer.
 
 Los servicios [IDECAM](https://geonode-cam.marketsis.com.ar/geoserver/wfs?service=WFS&version=1.1.0&request=GetCapabilities) e [IGN](https://wms.ign.gob.ar/geoserver/ows?service=WFS&version=1.1.0&request=GetCapabilities) publican el catálogo mediante GetCapabilities. Si un servicio no responde se conserva una lista de nombres de referencia. La geometría siempre se solicita al servicio. El visor requiere conexión y CORS.
 

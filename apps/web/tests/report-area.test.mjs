@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaTest } from '../src/reportArea.ts';
-import { recommendedReportFields, reportFieldLabel } from '../src/reportFieldProfiles.ts';
+import { reportFields, reportFieldLabel, reportParcelMetrics } from '../src/reportFieldProfiles.ts';
 import { Polygon, MultiPolygon, Point, LineString, GeometryCollection } from 'ol/geom.js';
 
 const ring = (a, b) => [[a,a],[a,b],[b,b],[b,a],[a,a]];
@@ -25,10 +25,19 @@ test('Los segmentos no se reducen a la envolvente', () => {
   assert.equal(matches(new GeometryCollection([new LineString([[-1,5],[12,5]])])), true);
 });
 
-test('Las capas identificadas por departamento usan el perfil parcelario sin datos de titulares', () => {
-  const fields = ['FID', 'CUIT_TITUL', 'NRO_PLANO', 'PADRON', 'NOMENCLATU', 'SUPERFICIE'];
-  assert.deepEqual(recommendedReportFields('Maipú', fields), ['NOMENCLATU', 'PADRON', 'SUPERFICIE', 'NRO_PLANO']);
+test('El perfil parcelario no imprime valores de origen ni duplica la superficie calculada', () => {
+  const fields = ['FID', 'NRO_PLANO', 'PADRON', 'NOMENCLATU', 'SUPERFICIE', 'SUPERFIC_1', 'SUPERFIC_2',
+    'SUPERFIC_3', 'USO', 'DESCRIPCIO', 'Uso_inmueb', 'VUT', 'AVALUO_TER', 'AVALUO_MEJ', 'SUP_CART_M2'];
+  assert.deepEqual(reportFields('Maipú', [...fields, 'CUIT_TITUL'], 'recommended', true), ['NOMENCLATU', 'PADRON', 'NRO_PLANO']);
+  assert.deepEqual(reportFields('Parcelario provincial', fields, 'all', true), ['FID', 'NRO_PLANO', 'PADRON', 'NOMENCLATU']);
+  assert.deepEqual(reportFields('Maipú', fields, 'none', true), []);
+  assert.deepEqual(reportFields('Embalses', ['DESCRIPCIO', 'SUPERFICIE'], 'all', false), ['DESCRIPCIO', 'SUPERFICIE']);
   assert.equal(reportFieldLabel('Padron_ren'), 'Padrón de Rentas');
+});
+
+test('Las medidas del informe usan dos decimales y no inventan un área si falla la geometría', () => {
+  assert.equal(reportParcelMetrics({area: 152, perimeter: 62.318}), 'Superficie cartográfica 152,00 m² · Perímetro 62,32 m');
+  assert.equal(reportParcelMetrics(undefined), 'Medidas cartográficas no disponibles');
 });
 
 test('La intersección indexada preserva los huecos y los bordes en polígonos densos', () => {
