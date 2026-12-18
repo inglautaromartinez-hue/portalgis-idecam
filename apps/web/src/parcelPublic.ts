@@ -1,4 +1,5 @@
 import type Feature from 'ol/Feature.js';
+import { isTaxIdField } from './publicData';
 import { parcelMetrics } from './parcelCad';
 import type { LayerDef } from './wfs';
 
@@ -29,8 +30,7 @@ export function parcelFields(layer: LayerDef, slim = false): string[] | undefine
   const id = layer.typeName.toLowerCase().replace(/^geonode:/, '');
   if (layer.parcel || /^a__lgs_grp_oct_|^lujan\d?$/.test(id)) {
     if (slim) return ['the_geom', ...slimFields];
-    // Only published on the 17 regular sources and the first historical Luján layer.
-    return /^lujan\d?$|lujan_de_cuyo1$/.test(id) ? main : [...main, 'CUIT_TITUL'];
+    return main;
   }
   if (/^parcelas_(maipu|san_martin)_4326$/.test(id)) return historical;
   return Object.hasOwn(related, id) ? related[id] : undefined;
@@ -38,7 +38,7 @@ export function parcelFields(layer: LayerDef, slim = false): string[] | undefine
 
 export function isHiddenParcelField(key: string): boolean {
   const k = key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return /^(VUT|AVALU|SUPERFIC|SUPEMPAD|SUPTIT|SUPPARC|SUPMENS|CODIGOUSO|CODUSO|USOINMUE|DESCRIPCIO|DESCRUSO)/.test(k)
+  return isTaxIdField(key) || /^(VUT|AVALU|SUPERFIC|SUPEMPAD|SUPTIT|SUPPARC|SUPMENS|CODIGOUSO|CODUSO|USOINMUE|DESCRIPCIO|DESCRUSO)/.test(k)
     || /^(USO|SUP|SHAPEAREA|VALORUNITARIOTIERRA)\d*$/.test(k);
 }
 

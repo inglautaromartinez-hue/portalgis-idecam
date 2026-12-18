@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import type OlMap from 'ol/Map';
 const ParcelTools = lazy(() => import('./ParcelTools'));
 import { ChevronLeft, ChevronRight, Copy, Download, Focus, MapPin, Printer, Share2, X } from 'lucide-react';
-import GeoJSON from 'ol/format/GeoJSON';
+import { isTaxIdField, publicGeoJSON } from './publicData';
 import { getArea, getLength } from 'ol/sphere';
 import { getCenter } from 'ol/extent';
 import { toLonLat } from 'ol/proj';
@@ -49,7 +49,7 @@ export function Details({
   const length = parcel ? measures?.perimeter : getLength(geom);
   const address = [place(f), value(f, 'DISTRITO', 'Distrito')].filter(Boolean).join(' · ');
   const full = Object.entries(f.getProperties()).filter(
-    ([k, v]) => k !== f.getGeometryName() && k !== AREA_FIELD && v != null && String(v).trim() !== '',
+    ([k, v]) => k !== f.getGeometryName() && !isTaxIdField(k) && k !== AREA_FIELD && v != null && String(v).trim() !== '',
   );
   const rows = [
     ['Padrón de Rentas', padron(f)],
@@ -138,7 +138,7 @@ export function Details({
             className="secondary"
             onClick={() =>
               download(
-                new GeoJSON().writeFeatures([f], { featureProjection: 'EPSG:3857', dataProjection: 'EPSG:4326' }),
+                publicGeoJSON([f]),
                 (nc(f) || 'seleccion') + '.geojson',
               )
             }

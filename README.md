@@ -34,7 +34,7 @@ Con Docker, `docker compose up --build web` inicia solo el visor. La [guía de p
 
 ## Fuentes y cobertura
 
-Las consultas del parcelario piden una lista explícita de atributos. Se excluyen VUT, avalúos, uso del inmueble y superficies registradas antes de alimentar el visor, los informes y las descargas. El filtro del portal no cambia la política de acceso de GeoServer.
+Las consultas del parcelario piden una lista explícita de atributos. Se excluyen el CUIT del titular, VUT, avalúos, uso del inmueble y superficies registradas antes de alimentar el visor, los informes y las descargas. El filtro del portal no cambia la política de acceso de GeoServer.
 
 Los servicios [IDECAM](https://geonode-cam.marketsis.com.ar/geoserver/wfs?service=WFS&version=1.1.0&request=GetCapabilities) e [IGN](https://wms.ign.gob.ar/geoserver/ows?service=WFS&version=1.1.0&request=GetCapabilities) publican el catálogo mediante GetCapabilities. Si un servicio no responde se conserva una lista de nombres de referencia. La geometría siempre se solicita al servicio. El visor requiere conexión y CORS.
 

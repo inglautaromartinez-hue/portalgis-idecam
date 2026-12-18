@@ -1,3 +1,4 @@
+import { isTaxIdField } from './publicData';
 import type Feature from 'ol/Feature';
 import { AREA_FIELD } from './parcelPublic';
 
@@ -9,7 +10,7 @@ export function columns(rows: AttributeRow[]) {
   const keys = new Set<string>();
   for (const { feature } of rows) {
     for (const key of feature.getKeys()) {
-      if (key !== feature.getGeometryName()) keys.add(key);
+      if (key !== feature.getGeometryName() && !isTaxIdField(key)) keys.add(key);
     }
   }
   const rank = (key: string) => {

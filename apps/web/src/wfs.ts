@@ -1,5 +1,6 @@
 import type Feature from 'ol/Feature.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
+import { cleanProperties } from './publicData';
 import { parcelFields, prepareParcel, slimFields } from './parcelPublic';
 
 export interface LayerDef {
@@ -242,6 +243,8 @@ export async function query(layer: LayerDef, bbox: number[] | null, signal: Abor
   const count = Number(data.numberMatched ?? data.totalFeatures ?? NaN);
   const total = Number.isFinite(count) && count >= 0 ? count : undefined;
   const partial = total !== undefined ? offset + received < total : received >= limit;
+  // Also protect new catalog layers and WFS servers that disregard propertyName.
+  for (const item of data.features) cleanProperties(item?.properties);
   const features = geojson.readFeatures(data).filter(f => f.getGeometry()) as Feature[];
   for (const feature of features) prepareParcel(feature, !!properties);
   return { features, partial, received, total, missing: received - features.length };

@@ -1,4 +1,5 @@
 import type Feature from 'ol/Feature.js';
+import { cleanProperties, publicGeoJSON } from './publicData';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import type Geometry from 'ol/geom/Geometry.js';
 import type SimpleGeometry from 'ol/geom/SimpleGeometry.js';
@@ -38,7 +39,7 @@ export function summary(geometry: Geometry, drawing = false) {
 }
 
 export function serialize(features: Feature[]) {
-  return format.writeFeatures(features, projections);
+  return publicGeoJSON(features);
 }
 
 export function download(source: Feature[], measure: boolean) {
@@ -94,6 +95,7 @@ export function readLocal(text: string, existing: Feature[]): Feature[] {
     const geometry = item?.type === 'Feature' ? item.geometry : item;
     validate(geometry?.type, geometry?.coordinates);
     const props = item.properties;
+    cleanProperties(props);
     if (props != null && (typeof props !== 'object' || Array.isArray(props) ||
       ['geometry', '__proto__', 'constructor', 'prototype'].some(key => Object.hasOwn(props, key)))) {
       throw new Error('El archivo contiene nombres de atributos reservados.');

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChartColumn, ChevronLeft, ChevronRight, Copy, Download, Filter, LocateFixed, Table2, X } from 'lucide-react';
-import GeoJSON from 'ol/format/GeoJSON';
+import { publicGeoJSON } from './publicData';
 import { aggregate, compareValues, columns, csv, numeric, type AttributeRow } from './attributeData';
 import { matches, type AttributeFilter } from './matches';
 import { AREA_FIELD, AREA_LABEL } from './parcelPublic';
@@ -91,8 +91,7 @@ export default function Attributes({ name, rows, loading, partial, filter, setFi
     const file = [stats ? 'resumen' : 'atributos', name.replace(/[^\p{L}\d]+/gu, '_'), partial && 'parcial'].filter(Boolean).join('_');
     try {
       if (geo) {
-        const text = new GeoJSON().writeFeatures(visible.map(row => row.feature),
-          { featureProjection: 'EPSG:3857', dataProjection: 'EPSG:4326' });
+        const text = publicGeoJSON(visible.map(row => row.feature));
         download(text, file + '.geojson', 'application/geo+json');
       } else {
         const data = stats ? [

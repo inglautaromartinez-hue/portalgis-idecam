@@ -1,3 +1,4 @@
+import { isTaxIdField } from './publicData';
 import { AREA_FIELD, isHiddenParcelField } from './parcelPublic';
 
 const PROFILE_PATTERNS: Array<{ match: RegExp; fields: RegExp[] }> = [
@@ -37,7 +38,7 @@ export function reportFields(layerName: string, fields: string[], mode: 'all' | 
   // The projected area is shown once in the geometry summary, even for "all".
   const visible = parcel
     ? fields.filter(key => key.toUpperCase() !== AREA_FIELD && !isHiddenParcelField(key))
-    : fields;
+    : fields.filter(key => !isTaxIdField(key));
   if (mode === 'all') return visible;
   const useful = visible.filter((field) => !internalField(field));
   const profile = useful.some(field => /^nomenclat/i.test(field))

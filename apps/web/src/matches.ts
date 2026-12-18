@@ -1,3 +1,4 @@
+import { isTaxIdField } from './publicData';
 import type Feature from 'ol/Feature';
 import { AREA_FIELD } from './parcelPublic';
 
@@ -13,6 +14,7 @@ export function matches(feature: Feature, filter?: AttributeFilter): boolean {
   const expected = normalize(filter.value);
   const exact = filter.op === 'equals';
   function test(key: string) {
+    if (isTaxIdField(key)) return false;
     const raw = feature.get(key);
     if (raw == null || key === feature.getGeometryName()) return false;
     if (key === AREA_FIELD && typeof raw === 'number') {
