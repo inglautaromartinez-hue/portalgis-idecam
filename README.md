@@ -1,137 +1,53 @@
-# PORTALGIS – IDECAM · PARTE 1
+# PortalGIS · IDECAM
 
-**Autor/metadata:** `laugis`
+Visor catastral de Mendoza del Colegio de Agrimensura de Mendoza. La web usa React, TypeScript y OpenLayers. Puede servirse como contenido estático y consulta los WFS de IDECAM e IGN desde el navegador. No requiere una descarga provincial, una base PostGIS ni una sesión administrativa.
 
-Esta entrega crea una base sólida y auditable del proyecto:
+## Inicio rápido
 
-- Monorepo PNPM/Turbo.
-- Backend Fastify + Prisma + PostgreSQL/PostGIS.
-- Seed idempotente con las **46 capas reales** extraídas del QGIS/JSON.
-- Catálogo de grupos/capas.
-- Login admin con contraseña hasheada.
-- Proxy WFS seguro con allowlist.
-- Transformación BBOX correcta entre `EPSG:3857`, `EPSG:4326` y `EPSG:22172`.
-
-## Requisitos
-
-- Node.js 22 LTS
-- PNPM 11+ via Corepack
-- Docker y Docker Compose
-
-En Windows, ejecutar el proyecto desde un volumen NTFS. PNPM workspaces necesita enlaces locales; FAT32 no los soporta.
-
-## Instalación local
+Usá Node 22.14 o posterior y Corepack. Desde la raíz del repositorio ejecutá
 
 ```bash
-cp .env.example .env
-pnpm install
-pnpm build
-pnpm typecheck
-pnpm lint
+corepack pnpm --filter @portalgis/web install --frozen-lockfile
+corepack pnpm web:dev
 ```
 
-## Base de datos local con Docker
+Abrí [localhost:3000](http://localhost:3000). Para probar el resultado compilado ejecutá
 
 ```bash
-docker compose up -d db
-pnpm db:generate
-pnpm db:migrate
-pnpm db:seed
-pnpm api:dev
+corepack pnpm --filter @portalgis/web test
+corepack pnpm web:build
+corepack pnpm --filter @portalgis/web serve
 ```
 
-## Levantar todo con Docker Compose
+Con Docker, `docker compose up --build web` inicia solo el visor. La [guía de publicación](docs/deploy-production.md) incluye verificación y reversión.
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+## Recorrido
 
-El contenedor de API ejecuta:
+- **Buscar**. Usá la tecla `/` y elegí nomenclatura, padrón, plano, coordenadas, objetos visibles o departamento. La NC acepta 16 o 21 dígitos. Si no hay coincidencia exacta, el visor muestra la matriz como alternativa y requiere elegir el resultado. Un registro sin geometría se identifica como tal.
+- **Explorar**. El mapa arranca en Capital. Elegí la vista provincial para recorrer Mendoza. Desde el nivel 13 se consultan las parcelas. Un toque abre la ficha. Las flechas recorren candidatos cercanos a los bordes o superpuestos.
+- **Comparar**. El ojo de la barra de navegación alterna la base y las capas. Podés cambiar la opacidad y el color, rotular por padrón, NC o plano y limitar el parcelario a departamentos concretos. El fondo técnico funciona sin proveedor de imágenes.
+- **Trabajar**. Abrí la tabla de una capa para filtrar el mapa, ordenar, localizar filas, resumir categorías o exportar CSV y GeoJSON. En una planilla importá los números de identificación como texto para conservar los ceros y los 21 dígitos.
+- **Medir y dibujar**. Digitalizá puntos, líneas y polígonos, modificá vértices o importá un GeoJSON WGS 84. Exportá el trabajo antes de recargar. Los dibujos son locales a la sesión y nunca se escriben en el catastro.
+- **Exportar**. La ficha permite descargar la geometría en GeoJSON y, para parcelas, DXF y CSV de vértices. Las cotas y las coordenadas CAD corresponden a POSGAR 2007 / Argentina 2, EPSG:5344, en metros, X Este e Y Norte. El visor calcula la superficie cartográfica y el perímetro de cada parcela con esos mismos vértices proyectados. Suma las partes y descuenta los huecos. La tabla y las descargas incluyen el campo numérico SUP_CART_M2 en m². Ante una geometría no calculable queda vacío. Los resultados son orientativos y requieren contraste con los antecedentes de mensura.
+- **Informar**. Prepará una hoja A3 o A4 con mapa, escala, norte, capas, ficha elegida, mediciones y objetos que intersectan un polígono dibujado. Verificá la vista previa antes de imprimir o guardar en PDF.
+- **Compartir**. El enlace incluye encuadre, capas, base y, si existe, la NC elegida. No guarda filtros, dibujos ni atributos completos. Quien recibe un enlace privado necesita acceso al alojamiento. Revisá los campos de los archivos antes de compartirlos.
 
-1. build de paquetes compartidos,
-2. `prisma migrate deploy`,
-3. `prisma db seed`,
-4. `node dist/index.js`.
+## Fuentes y cobertura
 
-## Endpoints de validación
+Las consultas del parcelario piden una lista explícita de atributos. Se excluyen el CUIT del titular, VUT, avalúos, uso del inmueble y superficies registradas antes de alimentar el visor, los informes y las descargas. El filtro del portal no cambia la política de acceso de GeoServer.
 
-```bash
-curl http://localhost:3001/health
-curl http://localhost:3001/health/db
-curl http://localhost:3001/catalog
-curl http://localhost:3001/catalog/tree
-```
+Los servicios [IDECAM](https://geonode-cam.marketsis.com.ar/geoserver/wfs?service=WFS&version=1.1.0&request=GetCapabilities) e [IGN](https://wms.ign.gob.ar/geoserver/ows?service=WFS&version=1.1.0&request=GetCapabilities) publican el catálogo mediante GetCapabilities. Si un servicio no responde se conserva una lista de nombres de referencia. La geometría siempre se solicita al servicio. El visor requiere conexión y CORS.
 
-## Login admin
+El 18 de diciembre de 2026 se comprobaron los 18 parcelarios por código y un total de 638.612 registros, incluidos registros sin geometría. Es una referencia de validación, no un total fijado en la interfaz. Para Luján se verificó `geonode:lujan2`. Los nombres con «oct» son identificadores de publicación y no acreditan la fecha del dato. Los nombres técnicos de los parcelarios se revisan en [wfs.ts](apps/web/src/wfs.ts) si cambia la publicación.
 
-```bash
-curl -i -X POST http://localhost:3001/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@idecam.local","password":"Cambiar_Esta_Clave_123!"}'
-```
+Las intervenciones se filtran por objeto de mensura. El tema de riego utiliza las intervenciones CAM con campo de derecho y la red de riego. Su cobertura es parcial. Las capas históricas de Maipú y San Martín se distinguen del catastro actual. El catálogo IGN se adapta a las escalas efectivamente publicadas.
 
-## Proxy WFS
+## Rendimiento y límites
 
-GetCapabilities:
+- WFS 1.0.0 con BBOX y respuesta en EPSG:4326, longitud antes de latitud. El lienzo trabaja en EPSG:3857.
+- Encuadre ampliado, espera de 120 ms, cancelación de la consulta anterior, hasta cuatro tareas de capas y caché en memoria de dos minutos acotada por cantidad de elementos y coordenadas. En zonas de solapamiento se consultan códigos departamentales por intersección y se vuelve a las envolventes ante fallos.
+- Desde nivel 16 se solicitan hasta tres páginas de 1.600 registros por parcelario y vista. En niveles 13 a 15 se pide una página con atributos reducidos. Las capas complementarias admiten hasta 900 objetos por consulta. La búsqueda catastral devuelve hasta 100. Acercate cuando aparezca cobertura parcial. Las estadísticas y las intersecciones del informe se limitan a la selección y a los datos de la vista.
+- Los módulos de informe, dibujo, tabla y exportación CAD se cargan al abrirlos. Si la base no permite capturar teselas para el informe, se indica en la vista previa y se utiliza el fondo técnico.
+- Se mantiene la API anterior de catálogos, administración y estadísticas para integraciones independientes. Sus rutas de archivos locales son opcionales y están [documentadas por separado](docs/datos-locales.md). No se incluyen instantáneas ni se exponen credenciales en la web.
 
-```bash
-curl "http://localhost:3001/wfs/capabilities?targetUrl=https%3A%2F%2Fgeonode-cam.marketsis.com.ar%2Fgeoserver%2Fwfs"
-```
-
-DescribeFeatureType:
-
-```bash
-curl "http://localhost:3001/wfs/describe?targetUrl=https%3A%2F%2Fgeonode-cam.marketsis.com.ar%2Fgeoserver%2Fwfs&typeName=geonode%3Adistritos_mendoza_epsg4326"
-```
-
-GetFeature por BBOX transformado desde mapa EPSG:3857 hacia capa EPSG:4326:
-
-```bash
-curl "http://localhost:3001/wfs/feature?targetUrl=https%3A%2F%2Fgeonode-cam.marketsis.com.ar%2Fgeoserver%2Fwfs&typeName=geonode%3Adistritos_mendoza_epsg4326&layerCrs=EPSG%3A4326&mapCrs=EPSG%3A3857&bbox=-7650000,-3910000,-7600000,-3860000"
-```
-
-## Validación de compilación
-
-```bash
-pnpm build
-pnpm typecheck
-pnpm lint
-```
-
-## Notas críticas
-
-- Las capas oficiales se preservan en `packages/shared/src/idecam-layers.seed.ts`.
-- El seed conserva `fields`, `style`, `labeling`, `datasource_raw`, CRS y órdenes reales.
-- El proxy WFS solo permite hosts de la allowlist.
-- El BBOX de OpenLayers (`EPSG:3857`) se transforma al CRS real de cada capa antes de consultar WFS.
-
-## Datos locales sincronizados
-
-```bash
-corepack pnpm data:sync:critical
-corepack pnpm data:sync
-```
-
-`data:sync:critical` prepara solo las capas necesarias para la demo usando el seed real. `data:sync` descubre todas las capas por `GetCapabilities`; queda reservado para mantenimiento completo. Ambos generan `data/catalog`, `data/layers`, `data/indexes` y `data/stats` y omiten snapshots correctos existentes. El visor consulta primero `/local/features` y `/local/statistics/*`; WFS queda como fallback declarado.
-
-Los GeoJSON e indices son datos locales regenerables y no se suben al repositorio.
-
-## Preparar repo para GitHub
-
-No subir `.env`, `node_modules`, `dist`, backups ni snapshots GeoJSON pesados. Verificar antes del primer commit:
-
-```bash
-git status --short
-git add .
-git commit -m "PortalGIS IDECAM demo funcional"
-git push
-```
-
-En un servidor o PC nuevo:
-
-```bash
-corepack pnpm install
-corepack pnpm data:sync:critical
-docker compose up --build -d
-```
+Autor original del proyecto · laugis

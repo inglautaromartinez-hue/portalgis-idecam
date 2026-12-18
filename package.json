@@ -1,14 +1,14 @@
 {
   "name": "portalgis-idecam",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "author": "laugis",
-  "description": "PORTALGIS IDECAM - monorepo WebGIS. Parte 1: backend, catálogo, WFS proxy, CRS/BBOX.",
+  "description": "PortalGIS IDECAM · Visor catastral de Mendoza con servicios WFS",
   "license": "UNLICENSED",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "build": "corepack pnpm -r --sort run build",
-    "dev": "corepack pnpm --filter @portalgis/api dev",
+    "dev": "corepack pnpm web:dev",
     "lint": "corepack pnpm -r --sort run lint",
     "typecheck": "corepack pnpm -r --sort run typecheck",
     "db:generate": "corepack pnpm --filter @portalgis/api db:generate",
@@ -21,7 +21,8 @@
     "web:build": "corepack pnpm --filter @portalgis/web build",
     "web:typecheck": "corepack pnpm --filter @portalgis/web typecheck",
     "data:sync": "corepack pnpm --filter @portalgis/api data:sync",
-    "data:sync:critical": "corepack pnpm --filter @portalgis/api data:sync:critical"
+    "data:sync:critical": "corepack pnpm --filter @portalgis/api data:sync:critical",
+    "test": "corepack pnpm --filter @portalgis/web test"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

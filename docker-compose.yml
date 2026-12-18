@@ -1,5 +1,6 @@
 services:
   db:
+    profiles: ["legacy"]
     image: postgis/postgis:16-3.4
     container_name: portalgis_idecam_db
     restart: unless-stopped
@@ -18,13 +19,15 @@ services:
       retries: 20
 
   api:
+    profiles: ["legacy"]
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     container_name: portalgis_idecam_api
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: "postgresql://postgres:postgres@db:5432/portalgis_idecam?schema=public"
       PORT: "3001"
@@ -48,8 +51,6 @@ services:
       PORT: "3000"
     ports:
       - "3000:3000"
-    depends_on:
-      - api
 
 volumes:
   portalgis_pgdata:
