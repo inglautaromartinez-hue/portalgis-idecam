@@ -10,6 +10,7 @@ const PROFILE_PATTERNS: Array<{ match: RegExp; fields: RegExp[] }> = [
       /calle/i,
       /puerta|numero/i,
       /superfic|sup_emp|sup.*tit|sup.*parc/i,
+      /plano|^zona$/i,
       /tipo_der|concesion|derecho/i,
       /cc_pp|cauce|^cc$|^pg$|^pp$/i,
       /uso_riego|riego/i,
@@ -31,7 +32,9 @@ function internalField(field: string): boolean {
 
 export function recommendedReportFields(layerName: string, fields: string[]): string[] {
   const useful = fields.filter((field) => !internalField(field));
-  const profile = PROFILE_PATTERNS.find((item) => item.match.test(layerName));
+  const profile = useful.some(field => /^nomenclat/i.test(field))
+    ? PROFILE_PATTERNS[0]
+    : PROFILE_PATTERNS.find((item) => item.match.test(layerName));
   if (!profile) return useful.slice(0, 8);
 
   const picked: string[] = [];
@@ -41,4 +44,17 @@ export function recommendedReportFields(layerName: string, fields: string[]): st
     }
   }
   return (picked.length ? picked : useful).slice(0, 12);
+}
+
+const labels: Record<string, string> = {
+  NOMENCLATU: 'Nomenclatura', NOMENCLAT: 'Nomenclatura', NOMENCLA: 'Nomenclatura',
+  PADRON: 'Padrón de Rentas', PADRON_REN: 'Padrón de Rentas', PADRON_MUN: 'Padrón municipal',
+  NRO_PLANO: 'Plano', TIPO_PLANO: 'Tipo de plano', ZONA: 'Zona', CALLE: 'Calle',
+  DEPARTAMEN: 'Departamento', DISTRITO: 'Distrito', SUPERFICIE: 'Superficie',
+  NRO_PUERTA: 'Número de puerta', PUERTA_NRO: 'Número de puerta',
+  TIPO_DER_R: 'Derecho de riego', CONCESION: 'Concesión', USO_RIEGO: 'Uso de riego',
+};
+
+export function reportFieldLabel(field: string) {
+  return labels[field.toUpperCase()] || field.replaceAll('_', ' ');
 }

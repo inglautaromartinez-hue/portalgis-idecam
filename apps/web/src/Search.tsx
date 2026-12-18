@@ -1,0 +1,307 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  Crosshair,
+  LocateFixed,
+  LoaderCircle,
+  MapPin,
+  Search as Lens,
+  X,
+} from 'lucide-react';
+import { fromLonLat } from 'ol/proj';
+import type OlMap from 'ol/Map';
+import { norm, padron, place, title, type Hit } from './portalConfig';
+import { search, type LayerDef } from './wfs';
+import { matches } from './matches';
+import { zoomToLayer } from './cartography';
+
+const modes = {
+  nc: [
+    'Nomenclatura',
+    'Buscar por nomenclatura catastral',
+    'Ingresá 16 dígitos para la matriz o 21 para la parcela.',
+  ],
+  padron: ['Padrón', 'Buscar padrón de Rentas', 'Ingresá el padrón completo o elegí un departamento.'],
+  plano: ['Plano', 'Buscar número de plano', 'Por ejemplo, 07-48090 o 06-45160-3.'],
+  coords: ['Coordenadas', 'Latitud, longitud', 'Pegá coordenadas decimales o una URL de Google Maps.'],
+  visible: [
+    'En el mapa',
+    'Calle, barrio o atributo visible',
+    'La búsqueda incluye las capas visibles en este encuadre.',
+  ],
+  department: ['Departamento', 'Buscar departamento', 'Elegí un departamento para ir a su extensión.'],
+};
+type Mode = keyof typeof modes;
+interface Props {
+  layers: LayerDef[];
+  hits: Hit[];
+  map?: OlMap;
+  choose: (h: Hit) => void;
+  notify: (s: string) => void;
+  onOpen: () => void;
+}
+export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
+  const [mode, setMode] = useState<Mode>('nc');
+  const [department, restrict] = useState('');
+  const [q, setQ] = useState('');
+  const [open, show] = useState(false);
+  const [busy, loading] = useState(false);
+  const [message, say] = useState('');
+  const [results, display] = useState<Hit[]>([]);
+  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController>();
+  const departments = layers.filter((l) => l.parcel).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const matchesDepartment = departments.filter((d) => norm(d.name + ' ' + d.parcel).includes(norm(q)));
+  function reset() {
+    request.current?.abort();
+    say('');
+    display([]);
+    loading(false);
+  }
+  function close() {
+    request.current?.abort();
+    loading(false);
+    show(false);
+    input.current?.blur();
+  }
+  useEffect(() => {
+    function outside(e: PointerEvent) {
+      if (!form.current?.contains(e.target as Node)) close();
+    }
+    function keyboard(e: KeyboardEvent) {
+      if (e.key === '/' && !(e.target as HTMLElement).closest('input,select,textarea,button,[contenteditable]')) {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', keyboard);
+    return () => {
+      request.current?.abort();
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', keyboard);
+    };
+  }, []);
+  function go(l: LayerDef) {
+    if (map) {
+      zoomToLayer(map, l);
+      close();
+      setQ(l.name);
+    }
+  }
+  async function run() {
+    reset();
+    show(true);
+    const c = new AbortController();
+    request.current = c;
+    if (!q.trim() || !map) return;
+    if (mode === 'department') {
+      if (matchesDepartment.length === 1) go(matchesDepartment[0]);
+      return;
+    }
+    if (mode === 'coords') {
+      const coords = q
+        .replaceAll('−', '-')
+        .match(
+          /(?:^|@|[?&](?:q|ll|query)=|!3d)\s*(-?\d{1,3}(?:\.\d+)?)(?:\s*[,; ]\s*|!4d|%2C)(-?\d{1,3}(?:\.\d+)?)/i,
+        );
+      if (!coords) return say('Pegá dos coordenadas como −32.8898, −68.8456 en ese orden.');
+      const [lat, lon] = coords.slice(1).map(Number);
+      if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return say('Revisá la latitud y la longitud.');
+      map.getView().animate({ center: fromLonLat([lon, lat]), zoom: 18, duration: 450 });
+      close();
+      notify('Ubicación centrada en el mapa');
+      return;
+    }
+    if (mode === 'visible') {
+      const rows = hits.filter((h) => matches(h.feature, { field: '*', op: 'contains', value: q }));
+      display(rows.slice(0, 100));
+      say(
+        rows.length > 100
+          ? 'Se muestran las primeras 100 coincidencias.'
+          : rows.length
+            ? ''
+            : 'Sin coincidencias en la vista.',
+      );
+      return;
+    }
+    loading(true);
+    try {
+      const page = await search(layers, mode, q, c.signal, mode === 'nc' ? undefined : department || undefined);
+      if (c.signal.aborted) return;
+      const rows = page.items.map((item) => ({ ...item, name: item.layer.name }));
+      if (rows.length === 1 && !page.matrix && !page.partial && !page.missing) {
+        close();
+        choose(rows[0]);
+        return;
+      }
+      display(rows);
+      say(
+        [
+          page.matrix && rows.length
+            ? 'Sin coincidencia exacta. Parcelas de la misma matriz, sin confirmar la unidad.'
+            : '',
+          page.missing ? page.missing + ' sin geometría.' : '',
+          page.partial ? 'Primeros 100 registros. Refiná la búsqueda.' : '',
+          !rows.length && !page.missing ? 'Sin resultados. Revisá el número y el departamento.' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    } catch (e) {
+      if (!c.signal.aborted)
+        say(
+          e instanceof Error && !(e instanceof TypeError)
+            ? e.message
+            : 'No se pudo consultar el WFS. Volvé a intentar.',
+        );
+    } finally {
+      if (!c.signal.aborted) loading(false);
+    }
+  }
+  return (
+    <form
+      ref={form}
+      className="search"
+      role="search"
+      onFocus={() => {
+        show(true);
+        onOpen();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run();
+      }}
+    >
+      <div className="search-box">
+        <label className="mode">
+          {modes[mode][0]} <ChevronDown size={14} />
+          <select
+            aria-label="Buscar por"
+            value={mode}
+            onChange={(e) => {
+              reset();
+              setQ('');
+              restrict('');
+              setMode(e.target.value as Mode);
+              input.current?.focus();
+            }}
+          >
+            {Object.entries(modes).map(([key, [name]]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <input
+          ref={input}
+          type="text"
+          value={q}
+          placeholder={mode === 'nc' ? 'Ingresá 16 o 21 dígitos' : modes[mode][1]}
+          aria-label={modes[mode][1]}
+          maxLength={450}
+          onChange={(e) => {
+            setQ(e.target.value);
+            reset();
+            show(true);
+          }}
+          onClick={() => show(true)}
+          autoComplete="off"
+        />
+        {q && (
+          <button
+            type="button"
+            aria-label="Limpiar búsqueda"
+            onClick={() => {
+              setQ('');
+              reset();
+              input.current?.focus();
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
+        <button aria-label="Buscar" className="submit">
+          {busy ? <LoaderCircle className="spin" /> : <Lens />}
+        </button>
+      </div>
+      {open && (
+        <div className="search-list">
+          {(mode === 'plano' || mode === 'padron') && (
+            <select
+              aria-label="Departamento"
+              value={department}
+              onChange={(e) => {
+                restrict(e.target.value);
+                reset();
+              }}
+            >
+              <option value="">Detectar departamento por código</option>
+              {departments.map((l) => (
+                <option key={l.id} value={l.parcel}>
+                  {l.parcel} · {l.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <p role="status">
+            {busy
+              ? 'Consultando el parcelario…'
+              : message || (results.length ? results.length + ' coincidencias' : modes[mode][2])}
+          </p>
+          {mode === 'department' &&
+            matchesDepartment.map((d) => (
+              <button key={d.id} type="button" onClick={() => go(d)}>
+                <MapPin />
+                {d.name}
+                <ArrowRight />
+              </button>
+            ))}
+          {results.map((h, i) => (
+            <button
+              type="button"
+              key={i}
+              onClick={() => {
+                close();
+                choose(h);
+              }}
+            >
+              <LocateFixed />
+              <span>
+                {title(h.feature)}
+                <small>{[h.name, padron(h.feature), place(h.feature)].filter(Boolean).join(' · ')}</small>
+              </span>
+              <ArrowRight />
+            </button>
+          ))}
+          {!busy && !q && mode === 'nc' && (
+            <div className="quick-modes">
+              {(['padron', 'plano', 'department', 'coords'] as Mode[]).map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  onClick={() => {
+                    setMode(k);
+                    input.current?.focus();
+                  }}
+                >
+                  {k === 'coords' ? <Crosshair /> : null}
+                  {modes[k][0]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
