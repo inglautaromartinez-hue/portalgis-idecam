@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { FALLBACK, departmentsInView, query, search } from '../src/wfs';
+import { AREA_FIELD, isHiddenParcelField } from '../src/parcelPublic';
 
 const parcels = FALLBACK.filter(l => l.parcel);
 const signal = new AbortController().signal;
@@ -17,6 +18,40 @@ function mockWfs(t: TestContext, ...results: unknown[]) {
     return Response.json(results.shift() ?? page([]));
   });
   return calls;
+}
+
+const nc = '152483202627889600001';
+const matrix = nc.slice(0, 16);
+const otherUnit = matrix + '00002';
+const sourceName = (code: string) => parcels.find(l => l.parcel === code)!.typeName;
+const record = (code: string, value: string) => ({
+  ...feature, id: sourceName(code).split(':')[1] + '.20740',
+  properties: { ...feature.properties, NOMENCLATU: value },
+});
+const sourceNames = (call: URLSearchParams) => call.get('typeName')!.split(',');
+
+function mockParcelSources(t: TestContext, answer: (codes: string[], filter: string) => ReturnType<typeof page> | Response) {
+  const calls: URLSearchParams[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const call = new URL(url).searchParams;
+    calls.push(call);
+    const codes = sourceNames(call).map(name => parcels.find(l => l.typeName === name)!.parcel!);
+    const result = answer(codes, call.get('CQL_FILTER') ?? '');
+    return result instanceof Response ? result : Response.json(result);
+  });
+  return calls;
+}
+
+function checkPublicFields(call: URLSearchParams) {
+  const names = sourceNames(call);
+  const fields = call.get('propertyName')!;
+  const groups = names.length === 1 ? [fields] : fields.slice(1, -1).split(')(');
+  assert.equal(groups.length, names.length);
+  for (const group of groups) {
+    const props = group.split(',');
+    assert.ok(props.includes('the_geom') && props.includes('NOMENCLATU'));
+    assert.ok(!props.some(isHiddenParcelField) && !props.includes(AREA_FIELD));
+  }
 }
 
 test('Un solo parcelario por departamento y la fuente vigente de Luján', () => {
@@ -62,24 +97,108 @@ test('El BBOX y el resultado usan ejes correctos, paginación estable y atributo
   assert.ok(x < -7600000 && x > -7700000 && y < -3800000 && y > -3900000);
 });
 
-test('Unidades funcionales consultan primero la NC exacta y luego la matriz de 16 dígitos', async t => {
-  const calls = mockWfs(t, page([]), page([feature]));
-  const result = await search(FALLBACK, 'nc', '06 1234 5678 0123 45 00009', signal);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].get('typeName'), 'geonode:lujan2');
-  assert.equal(calls[0].get('CQL_FILTER'), "(NOMENCLATU = '061234567801234500009')");
-  assert.equal(calls[1].get('CQL_FILTER'), "(NOMENCLATU LIKE '0612345678012345%')");
-  assert.equal(result.matrix, true);
-  assert.equal(result.items[0].layer.parcel, '06');
+test('Una NC sin coincidencias agota los 18 WFS sin BBOX, incluso con catálogo y departamento restringidos', async t => {
+  const calls = mockParcelSources(t, () => page([]));
+  const progress: number[][] = [];
+  const result = await search([parcels[0]], 'nc', nc, signal, '01', (n, total) => progress.push([n, total]));
+  assert.deepEqual(calls.flatMap(sourceNames).sort(), parcels.map(l => l.typeName).sort());
+  for (const call of calls) {
+    checkPublicFields(call);
+    assert.equal(call.has('bbox'), false);
+    assert.deepEqual(call.get('CQL_FILTER')!.split(';'), sourceNames(call).map(() => "(NOMENCLATU LIKE '" + matrix + "%')"));
+  }
+  assert.deepEqual(progress.at(-1), [18, 18]);
+  assert.equal(result.sources, 18);
+  assert.deepEqual(result.failed, []);
+  assert.equal(result.total, 0);
+  assert.equal(result.matrix, false);
+  assert.equal(result.items.length, 0);
 });
 
-test('NC con geometría nula representa una coincidencia sin ubicación, no otra unidad', async t => {
-  const calls = mockWfs(t, page([{ ...feature, geometry: null }]));
-  const result = await search(FALLBACK, 'nc', '011234567801234500009', signal);
-  assert.equal(calls.length, 1);
+test('La NC exacta en otro departamento prevalece sobre una unidad de la matriz en el departamento del prefijo', async t => {
+  const calls = mockParcelSources(t, codes => page(codes.flatMap(code =>
+    code === '15' ? [record(code, otherUnit)] : code === '06' ? [record(code, nc)] : [])));
+  const result = await search([], 'nc', '15 2483202 6278896 00001', signal);
+  assert.deepEqual(calls.flatMap(sourceNames).sort(), parcels.map(l => l.typeName).sort());
+  assert.equal(result.matrix, false);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].layer.parcel, '06');
+  assert.equal(result.items[0].feature.get('NOMENCLATU'), nc);
+});
+
+test('La matriz de 16 dígitos se distingue de una alternativa a una unidad ausente', async t => {
+  mockParcelSources(t, codes => page(codes.includes('15') ? [record('15', otherUnit)] : []));
+  const direct = await search([], 'nc', matrix, signal);
+  assert.equal(direct.matrix, false);
+  assert.equal(direct.items[0].layer.parcel, '15');
+  const alternative = await search([], 'nc', nc, signal);
+  assert.equal(alternative.matrix, true);
+  assert.equal(alternative.items[0].feature.get('NOMENCLATU'), otherUnit);
+});
+
+test('Cuando se trunca la matriz, el WFS vuelve a buscar la unidad exacta fuera de la primera página', async t => {
+  const calls = mockParcelSources(t, (codes, filter) => {
+    if (!codes.includes('15')) return page([]);
+    return filter.includes('LIKE') ? page([record('15', otherUnit)], 101) : page([record('15', nc)]);
+  });
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  const exact = calls.filter(call => call.get('CQL_FILTER')!.includes("NOMENCLATU = '" + nc + "'"));
+  assert.equal(exact.length, 1);
+  assert.ok(sourceNames(exact[0]).includes(sourceName('15')));
+  assert.equal(result.items[0].feature.get('NOMENCLATU'), nc);
+  assert.equal(result.partial, false);
+  assert.equal(result.matrix, false);
+});
+
+test('La NC exacta con geometría nula conserva la coincidencia aunque otra unidad tenga geometría', async t => {
+  mockParcelSources(t, codes => page(codes.includes('15') ?
+    [{ ...record('15', nc), geometry: null }, record('15', otherUnit)] : []));
+  const result = await search(FALLBACK, 'nc', nc, signal);
   assert.equal(result.missing, 1);
   assert.equal(result.matrix, false);
   assert.equal(result.items.length, 0);
+});
+
+test('Un fallo en el grupo se recupera consultando cada departamento afectado por separado', async t => {
+  const calls = mockParcelSources(t, codes => {
+    if (codes.length > 1 && codes.includes('15')) return new Response(null, { status: 503 });
+    return page(codes.includes('15') ? [record('15', nc)] : []);
+  });
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  const group = calls.find(c => sourceNames(c).length > 1 && sourceNames(c).includes(sourceName('15')))!;
+  assert.deepEqual(calls.filter(c => sourceNames(c).length === 1).flatMap(sourceNames).sort(), sourceNames(group).sort());
+  assert.deepEqual(result.failed, []);
+  assert.equal(result.items[0].feature.get('NOMENCLATU'), nc);
+});
+
+test('Si un WFS sigue caído, la consulta queda incompleta y se omite la alternativa de la matriz', async t => {
+  mockParcelSources(t, codes => {
+    if (codes.includes('06')) return new Response(null, { status: 503 });
+    return page(codes.includes('15') ? [record('15', otherUnit)] : []);
+  });
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  assert.deepEqual(result.failed, ['Luján de Cuyo']);
+  assert.equal(result.total, undefined);
+  assert.equal(result.matrix, false);
+  assert.equal(result.items.length, 0);
+});
+
+test('Un recuento incompleto nunca confirma la ausencia de una parcela', async t => {
+  mockParcelSources(t, codes => codes.includes('15') ? page([], 1) : page([]));
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  assert.deepEqual(result.failed, ['Tunuyán']);
+  assert.equal(result.total, undefined);
+});
+
+test('La cancelación en curso descarta las respuestas y evita lanzar reintentos', async t => {
+  const controller = new AbortController();
+  const calls = mockParcelSources(t, () => new Response(null, { status: 503 }));
+  const pending = search(FALLBACK, 'nc', nc, controller.signal);
+  assert.ok(calls.length > 0);
+  const started = calls.length;
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(calls.length, started);
 });
 
 test('Ruteo por padrón rural y plano sin confundir números con prefijos coincidentes', async t => {
@@ -104,6 +223,7 @@ test('Los objetos de mensura usan un solo filtro espacial y temático', async t 
 test('Cancelación, entradas inválidas y filtros arbitrarios no generan solicitudes', async t => {
   const calls = mockWfs(t);
   await assert.rejects(search(FALLBACK, 'nc', '01', signal));
+  await assert.rejects(search(FALLBACK, 'nc', nc, AbortSignal.abort()), { name: 'AbortError' });
   await assert.rejects(search(FALLBACK, 'plano', "01-123' OR 1=1", signal));
   await assert.rejects(search(FALLBACK, 'padron', '68-001234', AbortSignal.abort()), { name: 'AbortError' });
   await assert.rejects(query(parcels[0], [1, 2, 3, NaN], signal));
@@ -114,17 +234,18 @@ test('El visor omite valores fiscales, uso y superficies de origen incluso si el
   const { columns, csv, aggregate } = await import('../src/attributeData');
   const { matches } = await import('../src/matches');
   const { default: GeoJSON } = await import('ol/format/GeoJSON.js');
-  const { AREA_FIELD, isHiddenParcelField, metricsFor } = await import('../src/parcelPublic');
+  const { metricsFor } = await import('../src/parcelPublic');
   const raw = {
-    ...feature, properties: { ...feature.properties, CODIGO_USO: 23, DESCRIPCIO: 'ejemplo oculto',
+    ...record('01', '010000000000000000001'), properties: { ...feature.properties, CODIGO_USO: 23, DESCRIPCIO: 'ejemplo oculto',
       Uso_inmueb: 'ejemplo oculto', USO: 'ejemplo oculto', VUT: 1212, AVALUO_TER: 2222, AVALUO_MEJ: 3434,
       AVALUO_TOT: 5656, SUPERFICIE: 0, SUPERFIC_1: 1006, SUPERFIC_2: 1006, SUPERFIC_3: 614,
       SUP_CART_M2: 987654321, ZONA: 'Urbana', NOMENCLATU: '010000000000000000001' },
     geometry: { type: 'Polygon', coordinates: [[[-68.85, -32.89], [-68.85, -32.8902],
       [-68.8498, -32.8902], [-68.8498, -32.89], [-68.85, -32.89]]] },
   };
-  const calls = mockWfs(t, page([raw]), page([raw]), page([raw]));
+  const calls = mockParcelSources(t, codes => page(codes.includes('01') ? [raw] : []));
   const selected = await search(FALLBACK, 'nc', raw.properties.NOMENCLATU, signal);
+  assert.deepEqual(calls.flatMap(sourceNames).sort(), parcels.map(l => l.typeName).sort());
   const f = selected.items[0].feature, rows = [{feature: f, name: 'Capital'}];
   const fields = columns(rows);
   assert.deepEqual(fields, ['NOMENCLATU','PADRON',AREA_FIELD,'ZONA']);
@@ -140,11 +261,7 @@ test('El visor omite valores fiscales, uso y superficies de origen incluso si el
     const result = await query(parcels[0], bbox, signal, { slim });
     assert.equal(result.features[0].get(AREA_FIELD),area);
   }
-  for (const call of calls) {
-    const props = call.get('propertyName')!.split(',');
-    assert.ok(props.includes('the_geom') && props.includes('NOMENCLATU'));
-    assert.ok(!props.some(isHiddenParcelField) && !props.includes(AREA_FIELD));
-  }
+  calls.forEach(checkPublicFields);
 });
 
 test('Las 18 fuentes y sus variantes históricas usan campos explícitos y preservan los derechos de riego', async () => {

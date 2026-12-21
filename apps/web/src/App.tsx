@@ -56,6 +56,7 @@ import { irrigationRightFromFeature } from './irrigationRightsStyle';
 import { matches } from './matches';
 import { query, search, FALLBACK, type LayerDef } from './wfs';
 import type { Frame } from './viewport';
+import { NcReference, incomplete, referenceFor, type Reference } from './NcReference';
 import { Search } from './Search';
 import { Layers } from './Layers';
 import { Details } from './Details';
@@ -106,6 +107,9 @@ export function App() {
   const [boundary, warn] = useState(false);
   const [finding, setFinding] = useState(false);
   const identification = useRef<AbortController>();
+  const linkedSearch = useRef<AbortController>();
+  const [reference, markReference] = useState<Reference>();
+  const [linkStatus, setLinkStatus] = useState('');
   const [shareUrl, share] = useState('');
   const [tileFailure, failBase] = useState(false);
   const [tracking, track] = useState(false);
@@ -144,12 +148,18 @@ export function App() {
     identification.current?.abort();
     setFinding(false);
   }, []);
+  const discardReference = useCallback(() => {
+    linkedSearch.current?.abort();
+    setLinkStatus('');
+    markReference(undefined);
+  }, []);
   const clear = useCallback(() => {
     cancel();
+    discardReference();
     selection([]);
     selectIndex(0);
     warn(false);
-  }, [cancel]);
+  }, [cancel, discardReference]);
   const close = useCallback(() => {
     if (panel === 'info') clear();
     open(null);
@@ -193,7 +203,18 @@ export function App() {
     table(id);
     panelTo('table');
   }
+  function locateReference(value: Reference) {
+    if (!map) return;
+    clear();
+    panelTo(null);
+    if (!ids.includes(PARCELS)) setIds([...ids, PARCELS]);
+    if (departments.length) setDepartments([]);
+    if (prefs[PARCELS]?.filter) update(PARCELS, { filter: undefined });
+    markReference(value);
+    map.getView().animate({ center: fromLonLat(value.point), zoom: 18, duration: 370 });
+  }
   function choose(item: Hit) {
+    discardReference();
     const id = keyOf(item.layer);
     peek(false);
     if (!ids.includes(id)) setIds([...ids, id]);
@@ -206,6 +227,7 @@ export function App() {
     if (map && item.feature.getGeometry()) fit(map, item.feature.getGeometry()!.getExtent(), true);
   }
   function goTo(l?: LayerDef) {
+    discardReference();
     if (map) zoomToLayer(map, l);
     if (mobile) showLayers(false);
   }
@@ -227,6 +249,7 @@ export function App() {
     if (departments.length) params.set('deps', departments.join(','));
     if (prefs[PARCELS]?.label) params.set('label', prefs[PARCELS].label);
     if (current?.layer.parcel && nc(current.feature)) params.set('nc', nc(current.feature));
+    if (reference) params.set('nc', reference.digits);
     share(location.href.split('#')[0] + '#' + params);
     panelTo('share');
   }
@@ -268,11 +291,24 @@ export function App() {
     updateFrame();
     const ctrl = new AbortController();
     if (link.selected) {
-      search(FALLBACK, 'nc', link.selected, ctrl.signal)
+      linkedSearch.current = ctrl;
+      search(FALLBACK, 'nc', link.selected, ctrl.signal, undefined, (n, total) =>
+        setLinkStatus('Buscando NC · ' + n + '/' + total))
         .then((page) => {
           if (ctrl.signal.aborted) return;
-          if (page.matrix || !page.items.length) {
-            notify('La parcela del enlace ya no tiene una coincidencia exacta.');
+          if (page.failed.length) notify(incomplete(page));
+          const ref = referenceFor(link.selected, page);
+          if (ref) {
+            markReference(ref);
+            if (window.innerWidth < 1010) showLayers(false);
+            return;
+          }
+          if (page.matrix || !page.items.length || page.items.length > 1 || page.partial) {
+            if (!page.failed.length) notify(page.missing
+              ? 'El WFS publicó un registro sin geometría.'
+              : page.matrix || page.items.length
+                ? 'Hay varias unidades posibles. Usá el buscador para elegir una.'
+                : 'Sin coincidencias en los ' + page.sources + ' WFS parcelarios.');
             return;
           }
           selection(page.items.map((item) => ({ ...item, name: item.layer.name })));
@@ -280,7 +316,8 @@ export function App() {
         })
         .catch(() => {
           if (!ctrl.signal.aborted) notify('No se pudo recuperar la parcela del enlace.');
-        });
+        })
+        .finally(() => { if (!ctrl.signal.aborted) setLinkStatus(''); });
     }
     return () => {
       ctrl.abort();
@@ -365,6 +402,7 @@ export function App() {
       }
       out();
       cancel();
+      discardReference();
       if (mobile) showLayers(false);
       const items = engine.pick(e.pixel, mobile ? 8 : 3);
       if (!ids.includes(DEPARTMENTS) && items.length > 1) {
@@ -454,11 +492,11 @@ export function App() {
       viewport.removeEventListener('pointerleave', out);
       out();
     };
-  }, [engine, map, mobile, draw, panel, active, filtered, ids, prefs, cancel, clear, bare, workspace]);
+  }, [engine, map, mobile, draw, panel, active, filtered, ids, prefs, cancel, clear, discardReference, bare, workspace]);
 
   const zoom = frame?.zoom ?? START_ZOOM;
   const retry = () => refresh((v) => v + 1);
-  const status = bare
+  const status = linkStatus || (bare
     ? 'Mostrar las capas'
     : finding
       ? 'Identificando…'
@@ -472,7 +510,7 @@ export function App() {
               ? 'Vista parcial · Acercate'
               : parcels
                 ? number(parcels.count) + (parcels.count === 1 ? ' parcela en vista' : ' parcelas en vista')
-                : number(hits.length) + ' objetos en vista';
+                : number(hits.length) + ' objetos en vista');
   return (
     <main className={'portal' + (dark ? ' dark' : '') + (workspace ? ' with-layers' : '')}>
       <header className="top">
@@ -484,6 +522,9 @@ export function App() {
           <b>IDECAM</b>
         </div>
         <Search
+          initialNc={link.selected}
+          onSearch={discardReference}
+          locateReference={locateReference}
           layers={catalogue}
           map={map}
           hits={hits}
@@ -522,6 +563,9 @@ export function App() {
           aria-label="Mapa interactivo de Mendoza"
           tabIndex={0}
         />
+        {map && reference && !bare && panel !== 'report' && !draw && (
+          <NcReference map={map} value={reference} close={discardReference} />
+        )}
         <div className="hint" ref={hint} hidden />
         {workspace ? (
           <Layers
@@ -624,9 +668,10 @@ export function App() {
               className="icon"
               aria-label="Vista inicial"
               title="Vista inicial"
-              onClick={() =>
-                map?.getView().animate({ center: fromLonLat(START), zoom: START_ZOOM, duration: 400 })
-              }
+              onClick={() => {
+                discardReference();
+                map?.getView().animate({ center: fromLonLat(START), zoom: START_ZOOM, duration: 400 });
+              }}
             >
               <Home />
             </button>
@@ -736,7 +781,9 @@ export function App() {
                   <h3>Encontrá una parcela</h3>
                   <p>
                     Elegí nomenclatura, padrón o plano en la barra superior. Con 16 dígitos buscás la matriz y con
-                    21, la parcela exacta. La tecla / abre la búsqueda.
+                    21, la parcela exacta. La búsqueda por NC consulta los 18 departamentos, incluso con capas
+                    ocultas. Si falta la geometría, una NC posicional permite ubicar un punto aproximado.
+                    La tecla / abre la búsqueda.
                   </p>
                   <h3>Explorá el mapa</h3>
                   <p>

@@ -8,7 +8,7 @@ import type MultiPolygon from 'ol/geom/MultiPolygon.js';
 
 // POSGAR 2007 / Argentina 2. CAD X = Este, Y = Norte, in metres.
 // Match PROJ operation "Inverse of POSGAR 2007 to WGS 84 (2)" for Mendoza.
-const faja2 = proj4(
+export const faja2 = proj4(
   'EPSG:4326',
   '+proj=tmerc +lat_0=-90 +lon_0=-69 +k=1 +x_0=2500000 +y_0=0 +ellps=WGS84 +towgs84=-0.41,0.46,-0.35 +units=m +no_defs +type=crs',
 );

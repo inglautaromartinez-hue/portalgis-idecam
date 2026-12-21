@@ -23,7 +23,7 @@ Con Docker, `docker compose up --build web` inicia solo el visor. La [guía de p
 
 ## Recorrido
 
-- **Buscar**. Usá la tecla `/` y elegí nomenclatura, padrón, plano, coordenadas, objetos visibles o departamento. La NC acepta 16 o 21 dígitos. Si no hay coincidencia exacta, el visor muestra la matriz como alternativa y requiere elegir el resultado. Un registro sin geometría se identifica como tal.
+- **Buscar**. Usá la tecla `/` y elegí nomenclatura, padrón, plano, coordenadas, objetos visibles o departamento. La NC de 16 o 21 dígitos consulta los 18 parcelarios WFS, sin restricciones del mapa. Tiene prioridad la unidad exacta, incluso si se encuentra en otro departamento o carece de geometría. Si los 18 responden y falta la unidad, se ofrecen las coincidencias de la matriz para elegir. Una consulta incompleta identifica las fuentes pendientes. Si falta la geometría y la NC es posicional, «Ver ubicación aproximada» muestra un punto de referencia en POSGAR 2007 / Argentina 2. El marcador queda fuera de informes, superficies y descargas.
 - **Explorar**. El mapa arranca en Capital. Elegí la vista provincial para recorrer Mendoza. Desde el nivel 13 se consultan las parcelas. Un toque abre la ficha. Las flechas recorren candidatos cercanos a los bordes o superpuestos.
 - **Comparar**. El ojo de la barra de navegación alterna la base y las capas. Podés cambiar la opacidad y el color, rotular por padrón, NC o plano y limitar el parcelario a departamentos concretos. El fondo técnico funciona sin proveedor de imágenes.
 - **Trabajar**. Abrí la tabla de una capa para filtrar el mapa, ordenar, localizar filas, resumir categorías o exportar CSV y GeoJSON. En una planilla importá los números de identificación como texto para conservar los ceros y los 21 dígitos.
@@ -45,6 +45,7 @@ Las intervenciones se filtran por objeto de mensura. El tema de riego utiliza la
 ## Rendimiento y límites
 
 - WFS 1.0.0 con BBOX y respuesta en EPSG:4326, longitud antes de latitud. El lienzo trabaja en EPSG:3857.
+- La búsqueda provincial agrupa las 18 capas de a tres con filtros por matriz, campos públicos explícitos y sin BBOX. Si hay truncamiento, verifica la NC exacta por separado. Si un grupo falla, reintenta cada departamento por separado dentro del plazo de 26 segundos.
 - Encuadre ampliado, espera de 120 ms, cancelación de la consulta anterior, hasta cuatro tareas de capas y caché en memoria de dos minutos acotada por cantidad de elementos y coordenadas. En zonas de solapamiento se consultan códigos departamentales por intersección y se vuelve a las envolventes ante fallos.
 - Desde nivel 16 se solicitan hasta tres páginas de 1.600 registros por parcelario y vista. En niveles 13 a 15 se pide una página con atributos reducidos. Las capas complementarias admiten hasta 900 objetos por consulta. La búsqueda catastral devuelve hasta 100. Acercate cuando aparezca cobertura parcial. Las estadísticas y las intersecciones del informe se limitan a la selección y a los datos de la vista.
 - Los módulos de informe, dibujo, tabla y exportación CAD se cargan al abrirlos. Si la base no permite capturar teselas para el informe, se indica en la vista previa y se utiliza el fondo técnico.

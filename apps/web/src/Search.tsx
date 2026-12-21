@@ -13,6 +13,7 @@ import { fromLonLat } from 'ol/proj';
 import type OlMap from 'ol/Map';
 import { norm, padron, place, title, type Hit } from './portalConfig';
 import { search, type LayerDef } from './wfs';
+import { incomplete, referenceFor, type Reference } from './NcReference';
 import { matches } from './matches';
 import { zoomToLayer } from './cartography';
 
@@ -20,7 +21,7 @@ const modes = {
   nc: [
     'Nomenclatura',
     'Buscar por nomenclatura catastral',
-    'Ingresá 16 dígitos para la matriz o 21 para la parcela.',
+    'Buscá en toda Mendoza con 16 dígitos para la matriz o 21 para la parcela.',
   ],
   padron: ['Padrón', 'Buscar padrón de Rentas', 'Ingresá el padrón completo o elegí un departamento.'],
   plano: ['Plano', 'Buscar número de plano', 'Por ejemplo, 07-48090 o 06-45160-3.'],
@@ -35,16 +36,21 @@ const modes = {
 type Mode = keyof typeof modes;
 interface Props {
   layers: LayerDef[];
+  initialNc: string;
+  locateReference: (value: Reference) => void;
+  onSearch: () => void;
   hits: Hit[];
   map?: OlMap;
   choose: (h: Hit) => void;
   notify: (s: string) => void;
   onOpen: () => void;
 }
-export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
+export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, locateReference, onSearch }: Props) {
   const [mode, setMode] = useState<Mode>('nc');
   const [department, restrict] = useState('');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialNc);
+  const [reference, offer] = useState<Reference>();
+  const [progress, report] = useState('');
   const [open, show] = useState(false);
   const [busy, loading] = useState(false);
   const [message, say] = useState('');
@@ -57,6 +63,8 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
   function reset() {
     request.current?.abort();
     say('');
+    offer(undefined);
+    report('');
     display([]);
     loading(false);
   }
@@ -97,6 +105,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
     const c = new AbortController();
     request.current = c;
     if (!q.trim() || !map) return;
+    onSearch();
     if (mode === 'department') {
       if (matchesDepartment.length === 1) go(matchesDepartment[0]);
       return;
@@ -115,7 +124,10 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
       notify('Ubicación centrada en el mapa');
       return;
     }
-    if (mode === 'visible') {
+    const target = mode === 'visible' && /^[0-9.\s/-]+$/.test(q) && [16, 21].includes(q.replace(/\D/g, '').length)
+      ? 'nc' : mode;
+    if (target !== mode) setMode(target);
+    if (target === 'visible') {
       const rows = hits.filter((h) => matches(h.feature, { field: '*', op: 'contains', value: q }));
       display(rows.slice(0, 100));
       say(
@@ -129,23 +141,29 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
     }
     loading(true);
     try {
-      const page = await search(layers, mode, q, c.signal, mode === 'nc' ? undefined : department || undefined);
+      const page = await search(layers, target, q, c.signal, target === 'nc' ? undefined : department || undefined,
+        (n, total) => report('Buscando en toda Mendoza · ' + n + '/' + total + ' departamentos'));
       if (c.signal.aborted) return;
       const rows = page.items.map((item) => ({ ...item, name: item.layer.name }));
-      if (rows.length === 1 && !page.matrix && !page.partial && !page.missing) {
+      if (rows.length === 1 && !page.matrix && !page.partial && !page.missing && !page.failed.length) {
         close();
         choose(rows[0]);
         return;
       }
       display(rows);
+      const ref = target === 'nc' ? referenceFor(q, page) : undefined;
+      offer(ref);
       say(
         [
-          page.matrix && rows.length
-            ? 'Sin coincidencia exacta. Parcelas de la misma matriz, sin confirmar la unidad.'
+          page.failed.length ? incomplete(page) : '',
+          page.matrix ? 'Sin coincidencia exacta. Estas parcelas comparten la matriz.' : '',
+          page.missing ? (page.missing === 1 ? 'Un registro sin geometría en el WFS.' : page.missing + ' registros sin geometría en el WFS.') : '',
+          page.partial ? 'Resultados parciales. Refiná la búsqueda.' : '',
+          !rows.length && !page.missing && !page.failed.length && !page.partial
+            ? target === 'nc'
+              ? 'Sin coincidencias en los ' + page.sources + ' WFS parcelarios de Mendoza. La gráfica de Catastro puede tener cambios pendientes de publicación.'
+              : 'Sin resultados. Revisá el número y el departamento.'
             : '',
-          page.missing ? page.missing + ' sin geometría.' : '',
-          page.partial ? 'Primeros 100 registros. Refiná la búsqueda.' : '',
-          !rows.length && !page.missing ? 'Sin resultados. Revisá el número y el departamento.' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -183,7 +201,9 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
     >
       <div className="search-box">
         <label className="mode">
-          {modes[mode][0]} <ChevronDown size={14} />
+          {mode === 'nc' && q.length >= 16 ? (
+            <><span className="nc-long">Nomenclatura</span><span className="nc-short">NC</span></>
+          ) : modes[mode][0]} <ChevronDown size={14} />
           <select
             aria-label="Buscar por"
             value={mode}
@@ -255,9 +275,19 @@ export function Search({ layers, hits, map, choose, notify, onOpen }: Props) {
           )}
           <p role="status">
             {busy
-              ? 'Consultando el parcelario…'
+              ? progress || 'Consultando el parcelario…'
               : message || (results.length ? results.length + ' coincidencias' : modes[mode][2])}
           </p>
+          {!busy && reference && (
+            <button type="button" className="reference-action" onClick={() => {
+              close();
+              locateReference(reference);
+            }}>
+              <MapPin />
+              <span>Ver ubicación aproximada<small>Punto calculado a partir de la NC, sin límites parcelarios.</small></span>
+              <ArrowRight />
+            </button>
+          )}
           {mode === 'department' &&
             matchesDepartment.map((d) => (
               <button key={d.id} type="button" onClick={() => go(d)}>

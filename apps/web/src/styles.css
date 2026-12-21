@@ -298,6 +298,11 @@ h2,
   font-size: 13px;
   font-weight: 750;
 }
+.mode .nc-short { display: none; }
+@media (max-width: 490px), (min-width: 761px) and (max-width: 970px) {
+  .mode .nc-long { display: none; }
+  .mode .nc-short { display: inline; }
+}
 .mode select {
   position: absolute;
   inset: 0;
@@ -1415,4 +1420,64 @@ h2,
   background: var(--tint);
   padding: 6px 10px;
   font-size: 12px;
+}
+
+.search-list > .reference-action {
+  background: var(--tint);
+  color: var(--accent);
+  margin-top: 5px;
+}
+.nc-reference {
+  position: relative;
+  padding: 12px 14px;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 12px;
+  width: min(268px, 76vw);
+  box-shadow: 0 3px 22px #04182244;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.nc-reference strong {
+  color: var(--accent);
+  font-size: 14px;
+}
+.nc-reference button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+}
+.nc-reference button:hover {
+  background: var(--tint);
+}
+.nc-reference::before,
+.nc-reference::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 1px 3px #00192377;
+}
+.nc-reference::before {
+  top: 100%;
+  width: 2px;
+  height: 25px;
+  background: white;
+}
+.nc-reference::after {
+  top: calc(100% + 20px);
+  width: 16px;
+  height: 16px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #ef992b;
+  box-shadow: 0 0 0 6px #ffbc4940, 0 1px 5px #00192377;
+}
+@media print {
+  .nc-reference { display: none; }
 }

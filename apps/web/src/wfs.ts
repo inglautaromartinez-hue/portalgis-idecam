@@ -207,6 +207,22 @@ export async function catalog(signal: AbortSignal, onUpdate?: (layers: LayerDef[
   return combined();
 }
 
+async function readPage(url: string, params: Record<string, string>, signal: AbortSignal, name: string, timeout?: number) {
+  const response = await request(url, params, signal, timeout);
+  const data = await response.json().catch(err => {
+    if (err instanceof SyntaxError) throw new Error('El WFS de «' + name + '» no devolvió GeoJSON.');
+    throw err;
+  });
+  signal.throwIfAborted();
+  if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features))
+    throw new Error('Respuesta WFS no válida para «' + name + '».');
+  const received = data.features.length as number;
+  const count = Number(data.numberMatched ?? data.totalFeatures ?? NaN);
+  const total = Number.isFinite(count) && count >= 0 ? count : undefined;
+  for (const item of data.features) cleanProperties(item?.properties);
+  return { data, received, total };
+}
+
 type QueryOptions = { limit?: number; offset?: number; cql?: string; slim?: boolean };
 
 /** WFS 1.0.0 uses longitude,latitude for EPSG:4326. Always explicitly specify
@@ -231,20 +247,8 @@ export async function query(layer: LayerDef, bbox: number[] | null, signal: Abor
     else params.bbox = [...bbox, crs].join(',');
   }
   if (predicates.length) params.CQL_FILTER = predicates.map(p => '(' + p + ')').join(' AND ');
-  const response = await request(layer.url, params, signal);
-  const data = await response.json().catch(err => {
-    if (err instanceof SyntaxError) throw new Error('El WFS de «' + layer.name + '» no devolvió GeoJSON.');
-    throw err;
-  });
-  signal.throwIfAborted();
-  if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features))
-    throw new Error('Respuesta WFS no válida para «' + layer.name + '».');
-  const received = data.features.length as number;
-  const count = Number(data.numberMatched ?? data.totalFeatures ?? NaN);
-  const total = Number.isFinite(count) && count >= 0 ? count : undefined;
+  const { data, received, total } = await readPage(layer.url, params, signal, layer.name);
   const partial = total !== undefined ? offset + received < total : received >= limit;
-  // Also protect new catalog layers and WFS servers that disregard propertyName.
-  for (const item of data.features) cleanProperties(item?.properties);
   const features = geojson.readFeatures(data).filter(f => f.getGeometry()) as Feature[];
   for (const feature of features) prepareParcel(feature, !!properties);
   return { features, partial, received, total, missing: received - features.length };
@@ -259,12 +263,7 @@ function searchFilter(mode: SearchMode, raw: string, department?: string) {
   const digits = value.replace(/\D/g, '');
   if (mode === 'nc') {
     if (!/^\d{16}(\d{5})?$/.test(digits)) throw new Error('La nomenclatura debe tener 16 o 21 dígitos.');
-    const matrix = "NOMENCLATU LIKE '" + digits.slice(0, 16) + "%'";
-    return {
-      code: digits.slice(0, 2),
-      filter: digits.length === 16 ? matrix : "NOMENCLATU = '" + digits + "'",
-      fallback: digits.length === 21 ? matrix : undefined,
-    };
+    return { code: digits.slice(0, 2), filter: digits };
   }
   // Only digit groups are interpolated, never user text or field identifiers.
   const parts = value.match(/\d+/g) || [];
@@ -296,20 +295,109 @@ function searchFilter(mode: SearchMode, raw: string, department?: string) {
   return { code, filter };
 }
 
+
+type Match = { layer: LayerDef; feature: Feature };
+type Progress = (checked: number, total: number) => void;
+const pageSize = 100;
+
+// GeoServer accepts a query per typeName. Repeat the same spatially unrestricted
+// predicate and explicit public field list for EACH layer. Keep batches small
+// enough for proxies and retry a failed group by individual department.
+async function ncBatch(layers: LayerDef[], digits: string, signal: AbortSignal, exact = false) {
+  const predicate = exact ? "NOMENCLATU = '" + digits + "'" : "NOMENCLATU LIKE '" + digits.slice(0, 16) + "%'";
+  const fields = layers.map(l => parcelFields(l)!.join(','));
+  const params = {
+    service: 'WFS', version: '1.0.0', request: 'GetFeature', outputFormat: 'application/json',
+    srsName: crs, maxFeatures: String(pageSize), typeName: layers.map(l => l.typeName).join(','),
+    propertyName: layers.length === 1 ? fields[0] : fields.map(f => '(' + f + ')').join(''),
+    CQL_FILTER: layers.map(() => '(' + predicate + ')').join(';'),
+  };
+  const { data, total, received } = await readPage(layers[0].url, params, signal, layers[0].name, 10500);
+  const partial = total === undefined ? received >= pageSize : received < total;
+  if ((!received && partial) || (total !== undefined && received > total) ||
+      (data.numberReturned != null && Number(data.numberReturned) !== received))
+    throw new Error('Recuento WFS inconsistente.');
+  const matches = (geojson.readFeatures(data) as Feature[]).map(feature => {
+    const id = String(feature.getId() ?? '');
+    const layer = layers.length === 1 ? layers[0] : layers.find(l => id.startsWith(l.typeName.split(':').pop() + '.'));
+    const value = String(feature.get('NOMENCLATU') ?? '').trim();
+    if (!layer || !value.startsWith(digits.slice(0, 16)) || (exact && value !== digits))
+      throw new Error('Respuesta ajena a la consulta.');
+    prepareParcel(feature, true);
+    return { layer, feature };
+  });
+  return { matches, partial, total: total ?? received };
+}
+
+async function province(layers: LayerDef[], digits: string, signal: AbortSignal, progress?: Progress) {
+  // The map catalog can be partial. Visibility, department switches and the
+  // current frame must never reduce the set of official parcel sources.
+  const sources = FALLBACK.filter(l => l.parcel).map(l => layers.find(x => x.parcel === l.parcel) ?? l);
+  const priority = digits.slice(0, 2);
+  sources.sort((a, b) => Number(b.parcel === priority) - Number(a.parcel === priority));
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(26000)]);
+  const groups: LayerDef[][] = [];
+  for (const layer of sources) {
+    const group = groups.find(g => g[0].url === layer.url && g.length < 3);
+    if (group) group.push(layer);
+    else groups.push([layer]);
+  }
+  const failed: string[] = [];
+  const pages: Awaited<ReturnType<typeof ncBatch>>[] = [];
+  const isExact = ({ feature }: Match) => String(feature.get('NOMENCLATU')).trim() === digits;
+  let checked = 0;
+  progress?.(checked, sources.length);
+  async function visit(group: LayerDef[]): Promise<void> {
+    signal.throwIfAborted();
+    try {
+      let page = await ncBatch(group, digits, deadline);
+      // A matrix with many units may cut off the requested unit. In that
+      // case the bounded prefix page alone cannot establish its absence.
+      if (digits.length === 21 && page.partial) {
+        const exact = await ncBatch(group, digits, deadline, true);
+        if (exact.matches.length) page = exact;
+      }
+      pages.push(page);
+    } catch {
+      signal.throwIfAborted();
+      if (group.length > 1 && !deadline.aborted) {
+        for (const layer of group) await visit([layer]);
+        return;
+      }
+      failed.push(...group.map(l => l.name));
+    }
+    checked += group.length;
+    progress?.(checked, sources.length);
+  }
+  await Promise.all(Array.from({ length: Math.min(6, groups.length) }, async () => {
+    while (groups.length) await visit(groups.shift()!);
+  }));
+  signal.throwIfAborted();
+  const all = pages.flatMap(p => p.matches);
+  const exact = digits.length === 21 ? all.filter(isExact) : [];
+  // Never offer a different unit when an exact hit has no geometry, or
+  // when a department could still contain the exact record.
+  const matrix = digits.length === 21 && !exact.length && !!all.length && !failed.length;
+  const selected = digits.length === 16 || matrix ? all : exact;
+  selected.sort((a, b) => sources.indexOf(a.layer) - sources.indexOf(b.layer));
+  const located = selected.filter(m => m.feature.getGeometry());
+  const partial = located.length > pageSize || pages.some(p => p.partial && (!exact.length || p.matches.some(isExact)));
+  const total = failed.length ? undefined : exact.length || pages.reduce((n, p) => n + p.total, 0);
+  return { items: located.slice(0, pageSize), partial, missing: selected.length - located.length,
+    matrix, total, failed, sources: sources.length };
+}
+
 export async function search(
-  layers: LayerDef[], mode: SearchMode, value: string, signal: AbortSignal, department?: string,
+  layers: LayerDef[], mode: SearchMode, value: string, signal: AbortSignal, department?: string, progress?: Progress,
 ) {
-  const { code, filter, fallback } = searchFilter(mode, value, department);
+  const { code, filter } = searchFilter(mode, value, department);
+  if (mode === 'nc') return province(layers, filter, signal, progress);
   if (department && department !== code)
     throw new Error('El código ingresado corresponde a otro departamento.');
   const layer = layers.find(item => item.parcel === code);
   if (!layer) throw new Error('Revisá los dos primeros dígitos. No hay parcelario para ese código.');
-  const lookup = (cql: string) => query(layer, null, signal, { limit: 100, cql });
-  let page = await lookup(filter);
-  // A geometry-free exact result still counts as a hit. Do not silently replace
-  // it with a neighbouring unit in the same matrix.
-  const matrix = !page.received && !!fallback;
-  if (matrix && fallback) page = await lookup(fallback);
+  const page = await query(layer, null, signal, { limit: pageSize, cql: filter });
   const items = page.features.map(feature => ({ layer, feature }));
-  return { items, partial: page.partial, missing: page.missing, matrix, total: page.total };
+  return { items, partial: page.partial, missing: page.missing, matrix: false, total: page.total,
+    failed: [] as string[], sources: 1 };
 }
