@@ -116,6 +116,7 @@ test('Una NC sin coincidencias agota los 18 WFS sin BBOX, incluso con catálogo 
   assert.equal(result.items.length, 0);
   const ref = referenceFor('15 2483202 6278896 00001', result);
   assert.equal(ref?.digits, nc);
+  assert.deepEqual(ref?.failed, []);
   assert.match(ref!.message, /18 WFS/);
   assert.deepEqual(ref!.alternatives, []);
   assert.deepEqual(referenceFor(matrix, result)?.point, ref!.point);
@@ -194,25 +195,58 @@ test('Un fallo en el grupo se recupera consultando cada departamento afectado po
   assert.deepEqual(calls.filter(c => sourceNames(c).length === 1).flatMap(sourceNames).sort(), sourceNames(group).sort());
   assert.deepEqual(result.failed, []);
   assert.equal(result.items[0].feature.get('NOMENCLATU'), nc);
+  assert.equal(referenceFor(nc, result), undefined);
 });
 
-test('Si un WFS sigue caído, la consulta queda incompleta y se omite la alternativa de la matriz', async t => {
+test('Con un WFS caído se ubica la NC posicional y se omiten las otras unidades de la matriz', async t => {
   mockParcelSources(t, codes => {
     if (codes.includes('06')) return new Response(null, { status: 503 });
     return page(codes.includes('15') ? [record('15', otherUnit)] : []);
   });
   const result = await search(FALLBACK, 'nc', nc, signal);
   assert.deepEqual(result.failed, ['Luján de Cuyo']);
-  assert.equal(referenceFor(nc, result), undefined);
+  const ref = referenceFor(nc, result);
+  assert.ok(ref);
+  assert.deepEqual(ref.failed, ['Luján de Cuyo']);
+  assert.match(ref.message, /Faltó verificar Luján de Cuyo/);
+  assert.ok(Math.abs(ref.point[0] + 69.18105573) < 1e-7);
+  assert.ok(Math.abs(ref.point[1] + 33.63391509) < 1e-7);
+  assert.deepEqual(ref.alternatives, []);
   assert.equal(result.total, undefined);
   assert.equal(result.matrix, false);
   assert.equal(result.items.length, 0);
+});
+
+test('Con los 18 WFS inaccesibles se ubican la NC y su matriz, pero no se inventa una posición para una NC tradicional', async t => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline'); });
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  const ref = referenceFor(nc, result);
+  assert.equal(ref?.failed.length, 18);
+  assert.match(ref!.message, /ningún WFS/);
+  assert.doesNotMatch(ref!.message, /no se encontró/i);
+  const direct = await search(FALLBACK, 'nc', matrix, signal);
+  assert.deepEqual(referenceFor(matrix, direct)?.point, ref!.point);
+  assert.equal(referenceFor('041602002200000600005', result), undefined);
+});
+
+test('Una consulta incompleta permite abrir las coincidencias verificadas sin elegir una unidad por defecto', async t => {
+  mockParcelSources(t, codes => {
+    if (codes.includes('06') || codes.includes('01')) return new Response(null, { status: 503 });
+    return page(codes.includes('15') ? [record('15', otherUnit), record('15', nc)] : []);
+  });
+  const unit = referenceFor(nc, await search(FALLBACK, 'nc', nc, signal));
+  assert.match(unit!.message, /2 de 18/);
+  assert.deepEqual(unit!.alternatives.map(h => h.feature.get('NOMENCLATU')), [nc]);
+  const direct = referenceFor(matrix, await search(FALLBACK, 'nc', matrix, signal));
+  assert.equal(direct!.alternatives.length, 2);
+  assert.deepEqual(direct!.point, unit!.point);
 });
 
 test('Un recuento incompleto nunca confirma la ausencia de una parcela', async t => {
   mockParcelSources(t, codes => codes.includes('15') ? page([], 1) : page([]));
   const result = await search(FALLBACK, 'nc', nc, signal);
   assert.deepEqual(result.failed, ['Tunuyán']);
+  assert.match(referenceFor(nc, result)!.message, /Faltó verificar Tunuyán/);
   assert.equal(result.total, undefined);
 });
 

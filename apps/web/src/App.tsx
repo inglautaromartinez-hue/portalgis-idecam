@@ -214,6 +214,7 @@ export function App() {
   function locateReference(value: Reference) {
     if (!map) return;
     clear();
+    peek(false);
     panelTo(null);
     if (!ids.includes(PARCELS)) setIds([...ids, PARCELS]);
     if (departments.length) setDepartments([]);
@@ -304,15 +305,16 @@ export function App() {
         setLinkStatus('Buscando NC · ' + n + '/' + total))
         .then((page) => {
           if (ctrl.signal.aborted) return;
-          if (page.failed.length) {
-            notify(incomplete(page));
-            return;
-          }
           const ref = referenceFor(link.selected, page);
           if (ref) {
+            peek(false);
             markReference(ref);
             focusReference(e.map, ref);
             if (window.innerWidth < 1010) showLayers(false);
+            return;
+          }
+          if (page.failed.length) {
+            notify(incomplete(page));
             return;
           }
           if (page.matrix || page.items.length !== 1 || page.partial || page.missing) {
@@ -801,7 +803,8 @@ export function App() {
                     Elegí nomenclatura, padrón o plano en la barra superior. Con 16 dígitos buscás la matriz y con
                     21, la parcela exacta. La búsqueda por NC consulta los 18 departamentos, incluso con capas
                     ocultas. Si la NC posicional no aparece o figura sin geometría, el mapa se centra
-                    automáticamente en el punto aproximado. Para ver otra unidad de la matriz, elegila en la lista.
+                    automáticamente en el punto aproximado. Si falla algún WFS, el visor igual ubica la NC
+                    posicional y avisa «Consulta incompleta». Podés elegir las coincidencias disponibles en la lista.
                     La tecla / abre la búsqueda.
                   </p>
                   <h3>Explorá el mapa</h3>
