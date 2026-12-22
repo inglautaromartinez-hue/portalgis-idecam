@@ -6,7 +6,7 @@ import LineString from 'ol/geom/LineString.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import { Fill, Stroke, Style, Text } from 'ol/style.js';
-import { parcelDxf, parcelRings, vertexCsv, type Ring } from './parcelCad';
+import { parcelDxf, parcelRings, sideLength, vertexCsv, type Ring } from './parcelCad';
 import './parcelTools.css';
 
 interface Props {
@@ -23,7 +23,7 @@ function dimensionLayer(rings: Ring[]) {
     vertices.map((v, i) => {
       const end = vertices[(i + 1) % vertices.length];
       const label =
-        Math.hypot(v.east - end.east, v.north - end.north)
+        sideLength(v, end)
           .toFixed(2)
           .replace('.', ',') + ' m';
       const line = new LineString([v.map, end.map]);
@@ -56,6 +56,8 @@ export default function ParcelTools({ map, feature, name, notify }: Props) {
   useEffect(() => {
     if (!active || !showing) return;
     const layer = dimensionLayer(active.rings);
+    // The report positions its own labels in paper units.
+    layer.set('skipReport', true);
     map.addLayer(layer);
     return () => {
       map.removeLayer(layer);

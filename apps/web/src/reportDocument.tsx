@@ -7,7 +7,7 @@ import MultiPolygon from 'ol/geom/MultiPolygon';
 import { toLonLat } from 'ol/proj';
 import { getArea, getLength } from 'ol/sphere';
 import { systems, type Crs } from './coordinates';
-import { corners, frameRows, parcelRows, projectedVertex, reportCrs, vertexLabels, type PlanarCrs } from './reportCoordinates';
+import { corners, frameRows, parcelRows, projectedVertex, reportCrs, reportSymbols, formatSide, type PlanarCrs } from './reportCoordinates';
 import { areaTest } from './reportArea';
 import { reportFields, reportFieldLabel, reportParcelMetrics } from './reportFieldProfiles';
 import { isParcelFeature, metricsFor } from './parcelPublic';
@@ -26,7 +26,7 @@ export interface ReportProps {
 
 export const sections = {
   legend: 'Leyenda', layers: 'Capas activas', measures: 'Mediciones y dibujos',
-  coordinates: 'Coordenadas', north: 'Norte', scale: 'Escala gráfica',
+  coordinates: 'Coordenadas y cotas', north: 'Norte', scale: 'Escala gráfica',
   date: 'Fecha y hora', source: 'Fuentes',
 };
 
@@ -64,27 +64,35 @@ function attributes(feature: Feature, name: string, fields: Settings['fields']) 
   });
 }
 
+const fixedMetres = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parcelCrs = 'POSGAR 2007 / Argentina 2 (EPSG:5344)';
 
 function GeometrySummary({ feature }: { feature: Feature }) {
   const geometry = feature.getGeometry();
   if (!geometry?.getType().endsWith('Polygon')) return null;
-  if (isParcelFeature(feature)) return <p className="geometry">
-    {reportParcelMetrics(metricsFor(feature))}<br/><small>{parcelCrs}</small>
-  </p>;
+  if (isParcelFeature(feature)) {
+    const metrics = metricsFor(feature);
+    if (!metrics) return <p className="geometry">{reportParcelMetrics(metrics)}</p>;
+    return <div className="geometry">
+      <div className="parcel-measures">
+        <span>Superficie cartográfica <b>{fixedMetres.format(metrics.area)} m²</b></span>
+        <span>Perímetro <b>{fixedMetres.format(metrics.perimeter)} m</b></span>
+      </div>
+      <small>{parcelCrs}</small>
+    </div>;
+  }
   return <p className="geometry">
     Área gráfica {number(getArea(geometry))} m² · Perímetro {number(getLength(geometry))} m
   </p>;
 }
 
-function VertexTable({ name, kind, rows }: {
-  name: string; kind: string; rows: ReturnType<typeof frameRows>;
-}) {
-  return <table className={kind + '-coordinates'}>
-    <caption>{name}</caption>
-    <thead><tr><th>Vértice</th><th>Este (m)</th><th>Norte (m)</th></tr></thead>
-    <tbody>{rows.map(({ label, value }) => <tr key={label}>
+function ParcelTable({ parcel }: { parcel: ReturnType<typeof parcelRows> }) {
+  return <table className="parcel-coordinates">
+    <caption>Vértices y cotas de la parcela</caption>
+    <thead><tr><th>Desde</th><th>Este (m)</th><th>Norte (m)</th><th>Hasta</th><th>Cota (m)</th></tr></thead>
+    <tbody>{parcel.rows.map(({ label, value, to, length }) => <tr key={label}>
       <td>{label}</td><td>{value?.first ?? '—'}</td><td>{value?.second ?? '—'}</td>
+      <td>{to}</td><td>{formatSide(length)}</td>
     </tr>)}</tbody>
   </table>;
 }
@@ -99,13 +107,19 @@ function Reference({ capture, parcel, crs }: {
   return <section className="reference">
     <h2>Coordenadas planas <span>{systems[crs].name} · EPSG:{crs}</span></h2>
     <div className={compact ? 'coordinate-pair' : ''}>
-      <VertexTable kind="frame" name="Esquinas del encuadre" rows={frame} />
+      <table className="frame-coordinates">
+        <caption>Esquinas del encuadre</caption>
+        <thead><tr><th>Vértice</th><th>Este (m)</th><th>Norte (m)</th></tr></thead>
+        <tbody>{frame.map(({ label, value }) => <tr key={label}>
+          <td>{label}</td><td>{value?.first ?? '—'}</td><td>{value?.second ?? '—'}</td>
+        </tr>)}</tbody>
+      </table>
       {parcel && (parcel.rows.length
-        ? <VertexTable kind="parcel" name="Vértices de la parcela" rows={parcel.rows} />
+        ? <ParcelTable parcel={parcel} />
         : <p>La geometría de la parcela no permite obtener sus vértices.</p>)}
     </div>
-    {parcel && parcel.total > parcel.rows.length && <p>Se muestran los primeros {parcel.rows.length} de {parcel.total} vértices.
-      La ficha permite descargar el CSV completo en EPSG:5344.</p>}
+    {parcel?.total ? <p>Coordenadas del vértice inicial de cada lado. Cotas cartográficas en POSGAR 2007, faja 2 (EPSG:5344).
+      {!parcel.simple && ' P indica la parte y A el anillo. Cada anillo cierra en su propio V1.'}</p> : null}
     {rows.some(row => !row.value) && <p className="warning">Los guiones indican coordenadas que no se pudieron transformar.</p>}
     {warning && <p className="warning">{warning}</p>}
     <p>WGS 84 (EPSG:4326) · Centro (lon, lat) {capture.location.map(c => c.toFixed(6)).join(', ')} · Zoom {number(capture.zoom)}
@@ -189,8 +203,10 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
   const [width, height] = s.landscape ? edges.reverse() : edges;
   const split = image && selected.length === 1 && s.fields === 'recommended' && s.landscape;
   const available = split ? (width - 24) * .67 : width - 24;
-  const mapWidth = Math.min(available, (height - (include.coordinates ? 126 : 78)) * size[0] / size[1]);
-  const labels = parcel && image ? vertexLabels(parcel, capture.area, mapWidth) : [];
+  const extraRows = Math.min(2, Math.max(0, (parcel?.total ?? 0) - 4));
+  const reserve = include.coordinates ? 126 + 5 * extraRows : 78;
+  const mapWidth = Math.min(available, (height - reserve) * size[0] / size[1]);
+  const marks = parcel && image ? reportSymbols(parcel, capture.area, mapWidth) : undefined;
   const unit = 10 ** Math.floor(Math.log10(widthMeters / 5));
   const length = unit * ([5, 2, 1].find(v => v * unit <= widthMeters / 5) || 1);
   const partial = layers.filter(layer => layer.partial);
@@ -206,13 +222,24 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       <div className={split ? 'lead' : undefined}>
       <div>
       {image && <figure>
-        <div className="chart" style={{ width: mapWidth + 'mm' }}>
+        <div className="chart" style={{ width: mapWidth + 'mm', '--map-mm': 'calc(100cqw / ' + mapWidth + ')' } as React.CSSProperties}>
           <img src={image} alt="Mapa del área de consulta" />
           {include.coordinates && corners.map(([id, label]) =>
             <span key={id} className={'corner corner-' + id} title={label}>{id}</span>)}
-          {labels.map(({ label, left, top, dx, dy }) =>
+          {marks && <svg className="dimension-lines" viewBox={'0 0 ' + mapWidth + ' ' + marks.height}
+            preserveAspectRatio="none" aria-hidden="true">
+            {marks.dimensions.map(({ mid, x, y, label }) => <g key={label}>
+              <line x1={mid.x} y1={mid.y} x2={x} y2={y} stroke="white" strokeWidth=".75"/>
+              <line x1={mid.x} y1={mid.y} x2={x} y2={y} stroke="#083533" strokeWidth=".32"/>
+              <circle cx={mid.x} cy={mid.y} r=".5" stroke="white" strokeWidth=".2" fill="#083533" />
+            </g>)}
+          </svg>}
+          {marks?.dimensions.map(({ label, x, y, text }) =>
+            <span className="dimension-label" key={label} title={label}
+              style={{ left: (100 * x / mapWidth) + '%', top: (100 * y / marks.height) + '%' }}>{text}</span>)}
+          {marks?.vertices.map(({ label, left, top, dx, dy }) =>
             <span className="vertex-mark" key={label} style={{ left: left + '%', top: top + '%' }}>
-              <b style={{ left: dx + 'mm', top: dy + 'mm' }}>{label}</b>
+              <b style={{ left: 'calc(' + dx + ' * var(--map-mm))', top: 'calc(' + dy + ' * var(--map-mm))' }}>{label}</b>
             </span>)}
           {include.north && <span className="north" style={{transform: 'rotate(' + angle + 'deg)'}}>N
             <svg viewBox="0 0 20 22" width="20" height="22"><path d="M10 1 2 20l8-4 8 4Z" fill="white" stroke="currentColor"/><path d="M10 1 2 20l8-4Z" fill="currentColor"/></svg>
@@ -221,11 +248,12 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
             {length >= 1000 ? number(length / 1000) + ' km' : number(length, 3) + ' m'}
           </span>}
         </div>
-        <figcaption>{capture.credit}{include.scale && ' · Escala aproximada en el centro 1:' + number(widthMeters * 1000 / mapWidth, 0) + ' al imprimir al 100 %'}</figcaption>
+        <figcaption>{capture.credit}{include.scale && ' · Escala aprox. 1:' + number(widthMeters * 1000 / mapWidth, 0) + ' al 100 %'}</figcaption>
       </figure>}
       {capture.warning && <p className="warning">{capture.warning}</p>}
       {partial.length > 0 && <p className="warning">Cobertura parcial en {partial.map(l => l.name).join(', ')}. Puede haber elementos sin representar.</p>}
       {image && include.legend && layers.length > 0 && <section className="key">
+        {feature && <span><i className="selection-key" />Parcela seleccionada</span>}
         {layers.map(l => <span key={l.id}><i style={{borderColor: capture.paper ? l.paperColor : l.color}} />{l.name}</span>)}
       </section>}
       </div>
@@ -251,7 +279,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
         <Measurements title="Dibujo" list={drawings} coords={include.coordinates} crs={crs} />
       </>}
       {s.fields !== 'none' && s.area !== 'none' && <Intersections {...data} />}
-      <footer>{include.source && <span>Fuentes WFS · IDECAM{layers.some(l => l.id.startsWith('ign:')) && ' · IGN'}</span>}
+      <footer>{include.source && <span>Fuentes · IDECAM{feature?.get('FUENTE') === 'IDE Mendoza' && ' · Parcela de IDE Mendoza'}{layers.some(l => l.id.startsWith('ign:')) && ' · IGN'}</span>}
         <span>Documento de consulta · Las mediciones son orientativas.</span></footer>
     </main>
   </>;

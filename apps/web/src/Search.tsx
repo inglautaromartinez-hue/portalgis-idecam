@@ -12,7 +12,8 @@ import {
 import { fromLonLat } from 'ol/proj';
 import type OlMap from 'ol/Map';
 import { nc, norm, padron, place, title, type Hit } from './portalConfig';
-import { search, type LayerDef } from './wfs';
+import { searchParcel } from './ideParcel';
+import type { LayerDef } from './wfs';
 import { incomplete, referenceFor, type Reference } from './NcReference';
 import { matches } from './matches';
 import { zoomToLayer } from './cartography';
@@ -163,8 +164,9 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
     }
     loading(true);
     try {
-      const page = await search(layers, target, q, c.signal, target === 'nc' ? undefined : department || undefined,
-        (n, total) => report('Buscando en toda Mendoza · ' + n + '/' + total + ' departamentos'));
+      const page = await searchParcel(layers, target, q, c.signal, target === 'nc' ? undefined : department || undefined,
+        (n, total) => report('Buscando en toda Mendoza · ' + n + '/' + total + ' departamentos'),
+        () => report('Verificando la nomenclatura en IDE Mendoza…'));
       if (c.signal.aborted) return;
       const rows = page.items.map((item) => ({ ...item, name: item.layer.name }));
       if (rows.length === 1 && !page.matrix && !page.partial && !page.missing && !page.failed.length) {
@@ -182,6 +184,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
       say(
         [
           page.failed.length ? incomplete(page) : '',
+          page.ideFailed ? 'No se pudo comprobar la NC en IDE Mendoza.' : '',
           page.matrix ? 'Sin coincidencia exacta. Estas parcelas comparten la matriz.' : '',
           page.missing ? (page.missing === 1 ? 'Un registro sin geometría en el WFS.' : page.missing + ' registros sin geometría en el WFS.') : '',
           page.partial ? 'Resultados parciales. Refiná la búsqueda.' : '',

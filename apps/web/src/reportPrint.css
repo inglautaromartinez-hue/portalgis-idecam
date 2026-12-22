@@ -13,7 +13,7 @@ h2,h3 { break-after:avoid; margin:4mm 0 1.5mm; font-size:13pt; letter-spacing:-.
 h3 { font-size:10pt; margin:3mm 0 1mm; color:#05695d }
 header p, footer, figcaption { color:#526569; font-size:9pt }
 figure, li, tr, .key, footer { break-inside:avoid }
-.chart { position:relative; margin:auto; max-width:100% }
+.chart { container-type:inline-size; position:relative; margin:auto; max-width:100% }
 .chart img { width:100%; display:block; outline:1px solid #b4c8c8 }
 .north, .scale { position:absolute; background:white; color:#112828; font-weight:700; font-size:9pt; text-align:center; box-shadow:0 0 0 2px white }
 .north { top:3%; right:3%; display:grid; justify-items:center; padding:1mm; border-radius:2mm }
@@ -62,21 +62,48 @@ li .field { margin-right:4mm }
 .reference caption { text-align:left; font-weight:700; color:#05695d; margin-bottom:1mm; break-after:avoid }
 .reference table { font-size:8.5pt; margin-top:1mm }
 .reference th, .reference td { padding:.55mm 1.5mm }
-.reference th:first-child { width:40% }
+.frame-coordinates th:first-child { width:40% }
+.parcel-coordinates th:first-child { width:22% }
+.parcel-coordinates th:nth-child(4) { width:12% }
+.parcel-coordinates th:last-child { width:16% }
+.parcel-coordinates tr > :last-child { background:#edf7f4; color:#064d48; font-weight:700 }
+.coordinate-pair .parcel-coordinates th:first-child { width:13% }
+.coordinate-pair .parcel-coordinates th:last-child { width:19% }
 .reference tr > :not(:first-child) { text-align:right; white-space:nowrap }
 .reference p { line-height:1.4; margin-top:1.6mm; font-size:8pt; color:#425a5e }
 .frame-coordinates, .coordinate-pair { break-inside:avoid }
 @media print, screen and (min-width:820px) {
-  .coordinate-pair { display:grid; grid-template-columns:1fr 1fr; gap:5mm; align-items:start }
+  .coordinate-pair { display:grid; grid-template-columns: .88fr 1.12fr; gap:5mm; align-items:start }
 }
 @media screen and (max-width:480px) {
   .reference table { font-size:7.5pt }
   .reference td, .reference th { padding:2px }
+  .reference .parcel-coordinates th { width:auto; white-space:normal }
+  .reference .parcel-coordinates th:nth-child(2), .reference .parcel-coordinates th:nth-child(3) { width:28% }
+  .reference .parcel-coordinates th:last-child { width:18% }
+  .parcel-coordinates tr > :nth-child(4) { white-space:normal }
 }
-.vertex-mark { position:absolute; width:1.4mm; height:1.4mm; border-radius:50%; background:#063f3b; box-shadow:0 0 0 .3mm white; transform:translate(-50%,-50%) }
-.vertex-mark b { white-space:nowrap; position:absolute; transform:translate(-50%,-50%); margin:.7mm; color:#063f3b; font-size:7.5pt; font-weight:800; line-height:1; text-shadow:0 0 1px white; -webkit-text-stroke:2px white; paint-order:stroke fill }
+.vertex-mark { position:absolute; width:calc(1.4 * var(--map-mm)); height:calc(1.4 * var(--map-mm)); border-radius:50%; background:#063f3b; box-shadow:0 0 0 .3mm white; transform:translate(-50%,-50%) }
+.vertex-mark b { white-space:nowrap; position:absolute; transform:translate(-50%,-50%); margin:calc(.7 * var(--map-mm)); color:#063f3b; font-size:calc(2.7 * var(--map-mm)); font-weight:800; line-height:1; text-shadow:0 0 1px white; -webkit-text-stroke:2px white; paint-order:stroke fill }
 @media print {
   footer { padding-top:1.5mm; margin-top:3mm; font-size:8pt }
   figcaption { margin-bottom:1.5mm; font-size:8pt }
   .reference h2 { margin-top:2.5mm }
 }
+
+.dimension-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.dimension-label {
+  position:absolute; transform:translate(-50%,-50%); white-space:nowrap;
+  font:700 calc(2.6 * var(--map-mm))/1.25 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  padding:calc(.45 * var(--map-mm)) var(--map-mm);
+  color:white; background:#0a3938; border-radius:calc(.9 * var(--map-mm));
+  box-shadow:0 0 0 calc(.25 * var(--map-mm)) white;
+}
+@media print {
+  .reference p { margin-top:1mm; line-height:1.25 }
+  .coordinate-pair th, .coordinate-pair td { padding:.42mm 1mm }
+}
+
+.key i.selection-key { background:#ffe59b; border:1px solid #916d14; height:2.4mm; outline:none }
+.parcel-measures { display:flex; flex-wrap:wrap; gap:1.5mm 4mm; margin:1.8mm 0 1mm; color:#385657 }
+.parcel-measures b { display:block; font-size:11pt; color:#084a43; white-space:nowrap }

@@ -137,7 +137,8 @@ export default function Report(props: ReportProps) {
       </fieldset>
       {settings.include.coordinates && <p className="rp-projection">
         <b>Vértices en {systems[planar].name} · EPSG:{planar}</b><br/>
-        Cuatro esquinas del encuadre y vértices de la parcela seleccionada en metros.
+        Cuatro esquinas del encuadre y vértices de la parcela seleccionada.
+        La tabla incluye cada lado en metros (EPSG:5344). Acercá el mapa para dar espacio a las cotas.
         {props.crs === '4326' && ' Con el visor en grados se usa la faja 2 para el informe.'}
       </p>}
     </div>

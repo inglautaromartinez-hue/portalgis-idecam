@@ -54,7 +54,8 @@ import { useLayers } from './useLayers';
 import { choosePrimaryIdentifyCandidate } from './identifySelection';
 import { irrigationRightFromFeature } from './irrigationRightsStyle';
 import { matches } from './matches';
-import { query, search, FALLBACK, type LayerDef } from './wfs';
+import { searchParcel } from './ideParcel';
+import { query, FALLBACK, type LayerDef } from './wfs';
 import type { Frame } from './viewport';
 import { NcReference, focusReference, incomplete, referenceFor, type Reference } from './NcReference';
 import { CoordinateBar } from './CoordinateBar';
@@ -315,8 +316,8 @@ export function App() {
     const ctrl = new AbortController();
     if (link.selected) {
       linkedSearch.current = ctrl;
-      search(FALLBACK, 'nc', link.selected, ctrl.signal, undefined, (n, total) =>
-        setLinkStatus('Buscando NC · ' + n + '/' + total))
+      searchParcel(FALLBACK, 'nc', link.selected, ctrl.signal, undefined, (n, total) =>
+        setLinkStatus('Buscando NC · ' + n + '/' + total), () => setLinkStatus('Verificando NC en IDE Mendoza…'))
         .then((page) => {
           if (ctrl.signal.aborted) return;
           const ref = referenceFor(link.selected, page);
@@ -332,7 +333,7 @@ export function App() {
             return;
           }
           if (page.matrix || page.items.length !== 1 || page.partial || page.missing) {
-            notify(page.missing
+            notify(page.ideFailed ? 'No se pudo comprobar la NC en IDE Mendoza. Volvé a intentar.' : page.missing
               ? 'El WFS publicó un registro sin geometría.'
               : page.matrix || page.items.length
                 ? 'Hay varias unidades posibles. Usá el buscador para elegir una.'
@@ -816,7 +817,9 @@ export function App() {
                   <p>
                     Elegí nomenclatura, padrón o plano en la barra superior. Con 16 dígitos buscás la matriz y con
                     21, la parcela exacta. La búsqueda por NC consulta los 18 departamentos, incluso con capas
-                    ocultas. Si la NC posicional no aparece o figura sin geometría, el mapa se centra
+                    ocultas. Si los 18 responden y falta la geometría exacta de 21 dígitos, se consulta también
+                    IDE Mendoza en los departamentos con servicio compatible. La ficha identifica esa fuente.
+                    Si la NC posicional no aparece o figura sin geometría, el mapa se centra
                     automáticamente en el punto aproximado. Si falla algún WFS, el visor igual ubica la NC
                     posicional y avisa «Consulta incompleta». Podés elegir las coincidencias disponibles en la lista.
                     La tecla / abre la búsqueda.

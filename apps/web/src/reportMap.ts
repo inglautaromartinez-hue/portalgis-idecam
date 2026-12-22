@@ -44,7 +44,7 @@ function render(map: Map, signal: AbortSignal) {
   });
 }
 
-function composite(map: Map, ratio: number) {
+function composite(map: Map, ratio: number, satellite = false) {
   const [width, height] = map.getSize()!;
   const out = document.createElement('canvas');
   out.width = Math.round(width * ratio);
@@ -61,7 +61,9 @@ function composite(map: Map, ratio: number) {
     ctx.setTransform(new DOMMatrix().scale(ratio).multiply(transform));
     ctx.drawImage(canvas, 0, 0);
   }
-  return out.toDataURL('image/png');
+  // Keep linework lossless on paper. Photos use high-quality JPEG, with the
+  // scale, corner and measurement labels printed separately as selectable text.
+  return satellite ? out.toDataURL('image/jpeg', .96) : out.toDataURL('image/png');
 }
 
 // El mapa de impresión tiene su propio DOM y su propia vista. Nunca se modifica el original.
@@ -114,8 +116,8 @@ export async function captureReport(map: Map, base: ReportBase, signal: AbortSig
     if (loaded && !errors && !tiles?.hasGaps()) {
       try {
         const scaled = !!tiles && (tiles.wasEnlarged() || info.zoom > 19);
-        return { ...empty, image: composite(copy, ratio), paper: !config || config === BASES.streets,
-          credit: scaled ? credit + ' · Imagen ampliada desde una escala de menor detalle' : credit };
+        return { ...empty, image: composite(copy, ratio, config === BASES.satellite), paper: !config || config === BASES.streets,
+          credit: scaled ? credit + ' · Imagen ampliada' : credit };
       } catch { /* Una base sin CORS obliga a regenerar los lienzos. */ }
     }
     copy.removeLayer(tile);

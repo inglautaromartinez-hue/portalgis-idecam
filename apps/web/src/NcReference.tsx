@@ -8,7 +8,7 @@ import { ncPosition } from './ncPosition';
 import { nc, type Hit } from './portalConfig';
 import type { search } from './wfs';
 
-type Page = Awaited<ReturnType<typeof search>>;
+type Page = Awaited<ReturnType<typeof search>> & { ideFailed?: boolean };
 export type Reference = {
   digits: string;
   point: [number, number];
@@ -44,7 +44,8 @@ export function referenceFor(raw: string, page: Page): Reference | undefined {
     : page.missing
       ? 'La NC figura en el WFS sin geometría.'
       : 'No se encontró la NC en los ' + page.sources + ' WFS parcelarios.';
-  return { digits, point, message, failed, alternatives };
+  return { digits, point, failed, alternatives,
+    message: page.ideFailed ? message + ' No se pudo verificar el respaldo de IDE Mendoza.' : message };
 }
 
 export function focusReference(map: OlMap, value: Reference) {

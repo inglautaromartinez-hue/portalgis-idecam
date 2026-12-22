@@ -13,6 +13,12 @@ export interface Ring {
   vertices: { map: number[]; east: number; north: number }[];
 }
 
+type Vertex = Ring['vertices'][number];
+
+export function sideLength(a: Vertex, b: Vertex) {
+  return Math.hypot(b.east - a.east, b.north - a.north);
+}
+
 export function parcelRings(geometry: Geometry | undefined): Ring[] {
   if (!geometry || !['Polygon', 'MultiPolygon'].includes(geometry.getType()))
     throw new Error('Seleccioná un polígono.');
@@ -97,7 +103,7 @@ export function parcelMetrics(geometry: Geometry | undefined): Metrics | undefin
     for (const b of vertices) {
       twiceArea += (a.east - origin.east) * (b.north - origin.north)
                  - (b.east - origin.east) * (a.north - origin.north);
-      perimeter += Math.hypot(b.east - a.east, b.north - a.north);
+      perimeter += sideLength(a, b);
       a = b;
     }
     const ringArea = Math.abs(twiceArea) / 2;
