@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, FileText, Printer, X } from 'lucide-react';
 import { captureReport, type ReportBase, type ReportMap } from './reportMap';
 import { ReportDocument, polygons, sections, type ReportProps, type Settings } from './reportDocument';
+import { reportCrs } from './reportCoordinates';
+import { systems } from './coordinates';
 import './report.css';
 
 type Snapshot = { props: ReportProps; capture: ReportMap; settings: Settings; when: string };
@@ -68,6 +70,7 @@ export default function Report(props: ReportProps) {
   }
 
   const options = polygons(props);
+  const planar = reportCrs(props.crs);
   return <aside className="rp-panel" aria-label="Informe cartográfico">
     <div className="rp-bar">
       <FileText size={20} color="var(--accent)"/><h2>Informe cartográfico</h2>
@@ -132,6 +135,11 @@ export default function Report(props: ReportProps) {
           </label>;
         })}
       </fieldset>
+      {settings.include.coordinates && <p className="rp-projection">
+        <b>Vértices en {systems[planar].name} · EPSG:{planar}</b><br/>
+        Cuatro esquinas del encuadre y vértices de la parcela seleccionada en metros.
+        {props.crs === '4326' && ' Con el visor en grados se usa la faja 2 para el informe.'}
+      </p>}
     </div>
     <div className="rp-action">
       {error && <p role="alert">{error}</p>}

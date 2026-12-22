@@ -4,7 +4,6 @@ import {
   EyeOff,
   CircleHelp,
   Copy,
-  Crosshair,
   Expand,
   Home,
   Layers3,
@@ -58,6 +57,8 @@ import { matches } from './matches';
 import { query, search, FALLBACK, type LayerDef } from './wfs';
 import type { Frame } from './viewport';
 import { NcReference, focusReference, incomplete, referenceFor, type Reference } from './NcReference';
+import { CoordinateBar } from './CoordinateBar';
+import { chooseCrs, preferenceKey, type Crs } from './coordinates';
 import { Search } from './Search';
 import { Layers } from './Layers';
 import { Details } from './Details';
@@ -73,7 +74,11 @@ const tools = [
   ['draw', 'Dibujar', PencilRuler],
   ['report', 'Informe', Printer],
 ] as const;
-const formatPoint = ([x, y]: number[]) => y.toFixed(6) + '°,  ' + x.toFixed(6) + '°';
+function initialCrs() {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(preferenceKey); } catch {}
+  return chooseCrs(new URLSearchParams(location.hash.slice(1)).get('crs'), saved);
+}
 function initialTheme() {
   try {
     return localStorage.getItem('portalgis-theme') === 'dark';
@@ -84,7 +89,17 @@ function initialTheme() {
 
 export function App() {
   const target = useRef<HTMLDivElement>(null);
-  const pointer = useRef<HTMLButtonElement>(null);
+  const [crs, setCrs] = useState<Crs>(initialCrs);
+  function changeCrs(code: Crs) {
+    setCrs(code);
+    try { localStorage.setItem(preferenceKey, code); } catch {}
+    // An explicit change on a shared view should survive a reload of that URL.
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.has('crs')) {
+      params.set('crs', code);
+      history.replaceState(history.state, '', '#' + params);
+    }
+  }
   const hint = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine>();
   const map = engine?.map;
@@ -240,19 +255,19 @@ export function App() {
     if (map) zoomToLayer(map, l);
     if (mobile) showLayers(false);
   }
-  function copy(text: string) {
+  const copy = useCallback((text: string) => {
     navigator.clipboard
       ?.writeText(text)
       .then(() => notify('Copiado al portapapeles'))
       .catch(() => notify('No se pudo copiar. Seleccioná el texto para copiarlo.'));
     if (!navigator.clipboard) notify('El portapapeles requiere una conexión segura.');
-  }
+  }, []);
   function shareView() {
     if (!map) return;
     const view = map.getView();
     const params = new URLSearchParams({
       map: [...toLonLat(view.getCenter()!).map((v) => v.toFixed(7)), view.getZoom()!.toFixed(2)].join(','),
-      base,
+      base, crs,
     });
     for (const id of ids.length ? ids : ['']) params.append('layers', id);
     if (departments.length) params.set('deps', departments.join(','));
@@ -294,7 +309,6 @@ export function App() {
     const updateFrame = () => {
       const view = e.map.getView();
       setFrame({ extent: view.calculateExtent(e.map.getSize()), zoom: view.getZoom()! });
-      if (pointer.current) pointer.current.textContent = formatPoint(toLonLat(view.getCenter()!));
     };
     e.map.on('moveend', updateFrame);
     updateFrame();
@@ -387,7 +401,6 @@ export function App() {
     };
     viewport.addEventListener('pointerleave', out);
     const move = map.on('pointermove', (e) => {
-      if (pointer.current) pointer.current.textContent = formatPoint(toLonLat(e.coordinate));
       if (draw || mobile) return;
       if (e.dragging) {
         out();
@@ -540,6 +553,7 @@ export function App() {
           <b>IDECAM</b>
         </div>
         <Search
+          crs={crs}
           initialNc={link.selected}
           selected={current}
           onSearch={beginLookup}
@@ -787,7 +801,7 @@ export function App() {
               {panel === 'share' ? (
                 <>
                   <p>
-                    El enlace guarda el encuadre, la base, las capas y la nomenclatura seleccionada. Los dibujos,
+                    El enlace guarda el encuadre, la base, las capas, el sistema de coordenadas y la nomenclatura seleccionada. Los dibujos,
                     mediciones y filtros quedan en tu sesión.
                   </p>
                   <input value={shareUrl} readOnly onFocus={(e) => e.target.select()} />
@@ -811,6 +825,17 @@ export function App() {
                   <p>
                     Desde el nivel {MIN_PARCEL_ZOOM} se dibujan las parcelas. Tocá una para consultar su ficha. Si
                     hay varias, recorré las coincidencias con las flechas.
+                  </p>
+                  <h3>Leé y copiá coordenadas</h3>
+                  <p>
+                    La barra inferior muestra el puntero o, al desplazar el mapa, el centro. En el celular usá el centro.
+                    Elegí el sistema en el selector EPSG. El valor inicial es POSGAR 2007, faja 2.
+                    Tocá los valores o presioná C sobre el mapa para copiar Este y Norte en metros.
+                    En grados se copia latitud y longitud. Podés pegar el par en la búsqueda por coordenadas.
+                  </p>
+                  <p>
+                    El triángulo indica una zona fuera de la faja recomendada o una transformación aproximada.
+                    La lectura es orientativa. Las medidas y descargas CAD conservan EPSG:5344.
                   </p>
                   <h3>Trabajá con las capas</h3>
                   <p>
@@ -860,6 +885,7 @@ export function App() {
         )}
         {engine && map && panel === 'report' && (
           <Report
+            crs={crs}
             map={map}
             onClose={close}
             measures={engine.measures.getFeatures()}
@@ -880,15 +906,7 @@ export function App() {
         <span>
           <MapPin /> Mendoza, Argentina
         </span>
-        <button
-          onClick={() => pointer.current && copy(pointer.current.textContent!.replaceAll('°', ''))}
-          title="Copiar coordenadas"
-          aria-label="Copiar coordenadas"
-        >
-          <Crosshair />
-          <span ref={pointer} />
-        </button>
-        <span>WGS 84</span>
+        <CoordinateBar map={map} crs={crs} onChange={changeCrs} copy={copy} />
         <span>Nivel {number(zoom, 1)}</span>
         <span className="credit">
           {baseQuality === 'technical' ? 'Fondo técnico' : BASES[base].attribution}

@@ -1,4 +1,4 @@
-import proj4 from 'proj4';
+import { faja2 } from './coordinates';
 import { toLonLat } from 'ol/proj.js';
 import { linearRingContainsXY } from 'ol/geom/flat/contains.js';
 import { getIntersectionPoint } from 'ol/geom/flat/segments.js';
@@ -6,12 +6,7 @@ import type Geometry from 'ol/geom/Geometry.js';
 import type Polygon from 'ol/geom/Polygon.js';
 import type MultiPolygon from 'ol/geom/MultiPolygon.js';
 
-// POSGAR 2007 / Argentina 2. CAD X = Este, Y = Norte, in metres.
-// Match PROJ operation "Inverse of POSGAR 2007 to WGS 84 (2)" for Mendoza.
-export const faja2 = proj4(
-  'EPSG:4326',
-  '+proj=tmerc +lat_0=-90 +lon_0=-69 +k=1 +x_0=2500000 +y_0=0 +ellps=WGS84 +towgs84=-0.41,0.46,-0.35 +units=m +no_defs +type=crs',
-);
+// DXF uses CAD X = East, Y = North. The display CRS does not change this export.
 export interface Ring {
   part: number;
   index: number;

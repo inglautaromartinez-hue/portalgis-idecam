@@ -52,3 +52,31 @@ li .field { margin-right:4mm }
   .lead .attributes { grid-template-columns:1fr 1fr; gap:1.5mm 3mm; font-size:9pt }
   .lead .field:first-child { grid-column:span 2; font-weight:600; letter-spacing:.2pt }
 }
+.corner { position:absolute; width:5mm; height:5mm; border-radius:50%; text-align:center; font:bold 8pt/5mm system-ui,sans-serif; background:#065d56; color:white; box-shadow:0 0 0 1px white }
+.corner-A, .corner-D { left:-2.5mm }
+.corner-B, .corner-C { right:-2.5mm }
+.corner-A, .corner-B { top:-2.5mm }
+.corner-C, .corner-D { bottom:-2.5mm }
+.reference h2 { font-size:11pt; margin-bottom:0 }
+.reference h2 span { font-size:9pt; color:#05695d; margin-left:2mm; letter-spacing:0; display:inline-block }
+.reference caption { text-align:left; font-weight:700; color:#05695d; margin-bottom:1mm; break-after:avoid }
+.reference table { font-size:8.5pt; margin-top:1mm }
+.reference th, .reference td { padding:.55mm 1.5mm }
+.reference th:first-child { width:40% }
+.reference tr > :not(:first-child) { text-align:right; white-space:nowrap }
+.reference p { line-height:1.4; margin-top:1.6mm; font-size:8pt; color:#425a5e }
+.frame-coordinates, .coordinate-pair { break-inside:avoid }
+@media print, screen and (min-width:820px) {
+  .coordinate-pair { display:grid; grid-template-columns:1fr 1fr; gap:5mm; align-items:start }
+}
+@media screen and (max-width:480px) {
+  .reference table { font-size:7.5pt }
+  .reference td, .reference th { padding:2px }
+}
+.vertex-mark { position:absolute; width:1.4mm; height:1.4mm; border-radius:50%; background:#063f3b; box-shadow:0 0 0 .3mm white; transform:translate(-50%,-50%) }
+.vertex-mark b { white-space:nowrap; position:absolute; transform:translate(-50%,-50%); margin:.7mm; color:#063f3b; font-size:7.5pt; font-weight:800; line-height:1; text-shadow:0 0 1px white; -webkit-text-stroke:2px white; paint-order:stroke fill }
+@media print {
+  footer { padding-top:1.5mm; margin-top:3mm; font-size:8pt }
+  figcaption { margin-bottom:1.5mm; font-size:8pt }
+  .reference h2 { margin-top:2.5mm }
+}

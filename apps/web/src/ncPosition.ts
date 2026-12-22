@@ -1,5 +1,5 @@
 import { containsCoordinate } from 'ol/extent.js';
-import { faja2 } from './parcelCad';
+import { faja2 } from './coordinates';
 import { MENDOZA } from './portalConfig';
 import { FALLBACK } from './wfs';
 

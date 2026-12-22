@@ -16,6 +16,8 @@ import { search, type LayerDef } from './wfs';
 import { incomplete, referenceFor, type Reference } from './NcReference';
 import { matches } from './matches';
 import { zoomToLayer } from './cartography';
+import { systems, type Crs } from './coordinates';
+import { parsePoint } from './parsePoint';
 
 const modes = {
   nc: [
@@ -36,6 +38,7 @@ const modes = {
 type Mode = keyof typeof modes;
 interface Props {
   layers: LayerDef[];
+  crs: Crs;
   initialNc: string;
   selected?: Hit;
   locateReference: (value: Reference) => void;
@@ -46,7 +49,7 @@ interface Props {
   notify: (s: string) => void;
   onOpen: () => void;
 }
-export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, selected, locateReference, onSearch }: Props) {
+export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, selected, locateReference, onSearch, crs }: Props) {
   const [mode, setMode] = useState<Mode>('nc');
   const [department, restrict] = useState('');
   const [q, setQ] = useState(initialNc);
@@ -58,6 +61,11 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController>();
+  const planar = mode === 'coords' && crs !== '4326';
+  const prompt = planar ? 'Este, Norte en metros' : modes[mode][1];
+  const help = planar
+    ? 'Ingresá Este, Norte en metros (' + systems[crs].name + '). También podés pegar latitud, longitud o un enlace de Google Maps.'
+    : modes[mode][2];
   const departments = layers.filter((l) => l.parcel).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const matchesDepartment = departments.filter((d) => norm(d.name + ' ' + d.parcel).includes(norm(q)));
   function reset() {
@@ -83,6 +91,9 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
       setQ(nc(selected.feature));
     }
   }, [selected, mode]);
+  useEffect(() => {
+    if (mode === 'coords') say('');
+  }, [crs, mode]);
   function edit(value: string) {
     onSearch();
     reset();
@@ -126,15 +137,11 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
       return;
     }
     if (mode === 'coords') {
-      const coords = q
-        .replaceAll('−', '-')
-        .match(
-          /(?:^|@|[?&](?:q|ll|query)=|!3d)\s*(-?\d{1,3}(?:\.\d+)?)(?:\s*[,; ]\s*|!4d|%2C)(-?\d{1,3}(?:\.\d+)?)/i,
-        );
-      if (!coords) return say('Pegá dos coordenadas como −32.8898, −68.8456 en ese orden.');
-      const [lat, lon] = coords.slice(1).map(Number);
-      if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return say('Revisá la latitud y la longitud.');
-      map.getView().animate({ center: fromLonLat([lon, lat]), zoom: 18, duration: 450 });
+      const point = parsePoint(q, crs);
+      if (!point) return say(planar
+        ? 'Revisá el par Este, Norte y el sistema elegido en la barra inferior.'
+        : 'Ingresá latitud, longitud en grados o elegí un sistema en metros en la barra inferior.');
+      map.getView().animate({ center: fromLonLat(point), zoom: 18, duration: 450 });
       close();
       notify('Ubicación centrada en el mapa');
       return;
@@ -244,8 +251,8 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
           ref={input}
           type="text"
           value={q}
-          placeholder={mode === 'nc' ? 'Ingresá 16 o 21 dígitos' : modes[mode][1]}
-          aria-label={modes[mode][1]}
+          placeholder={mode === 'nc' ? 'Ingresá 16 o 21 dígitos' : prompt}
+          aria-label={prompt}
           maxLength={450}
           onChange={(e) => {
             edit(e.target.value);
@@ -293,7 +300,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
           <p role="status">
             {busy
               ? progress || 'Consultando el parcelario…'
-              : message || (results.length ? results.length + ' coincidencias' : modes[mode][2])}
+              : message || (results.length ? results.length + ' coincidencias' : help)}
           </p>
           {mode === 'department' &&
             matchesDepartment.map((d) => (

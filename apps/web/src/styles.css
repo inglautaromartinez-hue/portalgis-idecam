@@ -899,7 +899,7 @@ h2,
   font-weight: 700;
 }
 .bar {
-  height: 32px;
+  height: 38px;
   font-size: 12px;
   gap: 18px;
   justify-content: flex-start;
@@ -1216,9 +1216,7 @@ h2,
   }
   .utilities button span,
   .hint,
-  .bar > button,
-  .bar > span:first-child,
-  .bar > span:nth-child(3) {
+  .bar > span:first-child {
     display: none;
   }
   .search {
@@ -1275,11 +1273,14 @@ h2,
     height: 20px !important;
   }
   .bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 36px 20px;
     margin-bottom: var(--bottom);
-    padding: 0 10px;
+    padding: 2px 9px 3px;
     font-size: 10.5px;
-    height: 24px;
-    gap: 5px;
+    height: 61px;
+    gap: 0 5px;
   }
   .navigation {
     top: 70px;
@@ -1313,12 +1314,12 @@ h2,
     left: 0;
     right: 0;
     top: auto;
-    bottom: var(--bottom);
+    bottom: calc(var(--bottom) + 61px);
     width: auto;
     max-width: none;
     border-radius: 18px 18px 0 0;
     z-index: 16;
-    max-height: calc(100dvh - 190px);
+    max-height: calc(100dvh - 244px);
   }
   .workspace {
     height: min(72dvh, 725px);
