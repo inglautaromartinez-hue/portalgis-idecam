@@ -50,7 +50,6 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
   const [mode, setMode] = useState<Mode>('nc');
   const [department, restrict] = useState('');
   const [q, setQ] = useState(initialNc);
-  const [reference, offer] = useState<Reference>();
   const [progress, report] = useState('');
   const [open, show] = useState(false);
   const [busy, loading] = useState(false);
@@ -64,7 +63,6 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
   function reset() {
     request.current?.abort();
     say('');
-    offer(undefined);
     report('');
     display([]);
     loading(false);
@@ -167,9 +165,13 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
         choose(rows[0]);
         return;
       }
-      display(rows);
       const ref = target === 'nc' ? referenceFor(q, page) : undefined;
-      offer(ref);
+      if (ref) {
+        close();
+        locateReference(ref);
+        return;
+      }
+      display(rows);
       say(
         [
           page.failed.length ? incomplete(page) : '',
@@ -293,16 +295,6 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, s
               ? progress || 'Consultando el parcelario…'
               : message || (results.length ? results.length + ' coincidencias' : modes[mode][2])}
           </p>
-          {!busy && reference && (
-            <button type="button" className="reference-action" onClick={() => {
-              close();
-              locateReference(reference);
-            }}>
-              <MapPin />
-              <span>Ver ubicación aproximada<small>Punto calculado a partir de la NC, sin límites parcelarios.</small></span>
-              <ArrowRight />
-            </button>
-          )}
           {mode === 'department' &&
             matchesDepartment.map((d) => (
               <button key={d.id} type="button" onClick={() => go(d)}>

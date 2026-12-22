@@ -57,7 +57,7 @@ import { irrigationRightFromFeature } from './irrigationRightsStyle';
 import { matches } from './matches';
 import { query, search, FALLBACK, type LayerDef } from './wfs';
 import type { Frame } from './viewport';
-import { NcReference, incomplete, referenceFor, type Reference } from './NcReference';
+import { NcReference, focusReference, incomplete, referenceFor, type Reference } from './NcReference';
 import { Search } from './Search';
 import { Layers } from './Layers';
 import { Details } from './Details';
@@ -219,7 +219,7 @@ export function App() {
     if (departments.length) setDepartments([]);
     if (prefs[PARCELS]?.filter) update(PARCELS, { filter: undefined });
     markReference(value);
-    map.getView().animate({ center: fromLonLat(value.point), zoom: 18, duration: 370 });
+    focusReference(map, value);
   }
   function choose(item: Hit) {
     discardReference();
@@ -311,6 +311,7 @@ export function App() {
           const ref = referenceFor(link.selected, page);
           if (ref) {
             markReference(ref);
+            focusReference(e.map, ref);
             if (window.innerWidth < 1010) showLayers(false);
             return;
           }
@@ -580,7 +581,7 @@ export function App() {
           tabIndex={0}
         />
         {map && reference && !bare && panel !== 'report' && !draw && (
-          <NcReference map={map} value={reference} close={discardReference} />
+          <NcReference map={map} value={reference} close={discardReference} choose={choose} />
         )}
         <div className="hint" ref={hint} hidden />
         {workspace ? (
@@ -799,7 +800,8 @@ export function App() {
                   <p>
                     Elegí nomenclatura, padrón o plano en la barra superior. Con 16 dígitos buscás la matriz y con
                     21, la parcela exacta. La búsqueda por NC consulta los 18 departamentos, incluso con capas
-                    ocultas. Si falta la geometría, una NC posicional permite ubicar un punto aproximado.
+                    ocultas. Si la NC posicional no aparece o figura sin geometría, el mapa se centra
+                    automáticamente en el punto aproximado. Para ver otra unidad de la matriz, elegila en la lista.
                     La tecla / abre la búsqueda.
                   </p>
                   <h3>Explorá el mapa</h3>

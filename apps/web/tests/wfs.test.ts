@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { FALLBACK, departmentsInView, query, search } from '../src/wfs';
+import { referenceFor } from '../src/NcReference';
 import { AREA_FIELD, isHiddenParcelField } from '../src/parcelPublic';
 
 const parcels = FALLBACK.filter(l => l.parcel);
@@ -113,6 +114,13 @@ test('Una NC sin coincidencias agota los 18 WFS sin BBOX, incluso con catálogo 
   assert.equal(result.total, 0);
   assert.equal(result.matrix, false);
   assert.equal(result.items.length, 0);
+  const ref = referenceFor('15 2483202 6278896 00001', result);
+  assert.equal(ref?.digits, nc);
+  assert.match(ref!.message, /18 WFS/);
+  assert.deepEqual(ref!.alternatives, []);
+  assert.deepEqual(referenceFor(matrix, result)?.point, ref!.point);
+  assert.equal(referenceFor('041602002200000600005', result), undefined);
+  assert.equal(referenceFor(nc, { ...result, partial: true }), undefined);
 });
 
 test('La NC exacta en otro departamento prevalece sobre una unidad de la matriz en el departamento del prefijo', async t => {
@@ -124,16 +132,22 @@ test('La NC exacta en otro departamento prevalece sobre una unidad de la matriz 
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].layer.parcel, '06');
   assert.equal(result.items[0].feature.get('NOMENCLATU'), nc);
+  assert.equal(referenceFor(nc, result), undefined);
 });
 
 test('La matriz de 16 dígitos se distingue de una alternativa a una unidad ausente', async t => {
   mockParcelSources(t, codes => page(codes.includes('15') ? [record('15', otherUnit)] : []));
   const direct = await search([], 'nc', matrix, signal);
   assert.equal(direct.matrix, false);
+  assert.equal(referenceFor(matrix, direct), undefined);
   assert.equal(direct.items[0].layer.parcel, '15');
   const alternative = await search([], 'nc', nc, signal);
   assert.equal(alternative.matrix, true);
   assert.equal(alternative.items[0].feature.get('NOMENCLATU'), otherUnit);
+  const ref = referenceFor(nc, alternative);
+  assert.equal(ref?.digits, nc);
+  assert.match(ref!.message, /otras unidades/);
+  assert.equal(ref!.alternatives[0].feature.get('NOMENCLATU'), otherUnit);
 });
 
 test('Cuando se trunca la matriz, el WFS vuelve a buscar la unidad exacta fuera de la primera página', async t => {
@@ -150,6 +164,16 @@ test('Cuando se trunca la matriz, el WFS vuelve a buscar la unidad exacta fuera 
   assert.equal(result.matrix, false);
 });
 
+test('Si la matriz se trunca y la consulta exacta descarta la unidad, se centra en la NC solicitada', async t => {
+  const calls = mockParcelSources(t, (codes, filter) =>
+    codes.includes('15') && filter.includes('LIKE') ? page([record('15', otherUnit)], 101) : page([]));
+  const result = await search(FALLBACK, 'nc', nc, signal);
+  assert.ok(calls.some(call => call.get('CQL_FILTER')!.includes("NOMENCLATU = '" + nc + "'")));
+  assert.equal(result.partial, true);
+  assert.equal(result.matrix, true);
+  assert.equal(referenceFor(nc, result)?.digits, nc);
+});
+
 test('La NC exacta con geometría nula conserva la coincidencia aunque otra unidad tenga geometría', async t => {
   mockParcelSources(t, codes => page(codes.includes('15') ?
     [{ ...record('15', nc), geometry: null }, record('15', otherUnit)] : []));
@@ -157,6 +181,7 @@ test('La NC exacta con geometría nula conserva la coincidencia aunque otra unid
   assert.equal(result.missing, 1);
   assert.equal(result.matrix, false);
   assert.equal(result.items.length, 0);
+  assert.match(referenceFor(nc, result)!.message, /sin geometría/);
 });
 
 test('Un fallo en el grupo se recupera consultando cada departamento afectado por separado', async t => {
@@ -178,6 +203,7 @@ test('Si un WFS sigue caído, la consulta queda incompleta y se omite la alterna
   });
   const result = await search(FALLBACK, 'nc', nc, signal);
   assert.deepEqual(result.failed, ['Luján de Cuyo']);
+  assert.equal(referenceFor(nc, result), undefined);
   assert.equal(result.total, undefined);
   assert.equal(result.matrix, false);
   assert.equal(result.items.length, 0);
