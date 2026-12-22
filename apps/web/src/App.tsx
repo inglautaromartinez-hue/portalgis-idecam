@@ -28,6 +28,7 @@ import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import { intersects } from 'ol/extent';
 import { unByKey } from 'ol/Observable';
+import type { BaseQuality } from './baseTiles';
 import { makeMap, fit, zoomToLayer, type Engine } from './cartography';
 import {
   BASES,
@@ -107,11 +108,13 @@ export function App() {
   const [boundary, warn] = useState(false);
   const [finding, setFinding] = useState(false);
   const identification = useRef<AbortController>();
+  const pendingPick = useRef<Event>();
   const linkedSearch = useRef<AbortController>();
   const [reference, markReference] = useState<Reference>();
   const [linkStatus, setLinkStatus] = useState('');
   const [shareUrl, share] = useState('');
-  const [tileFailure, failBase] = useState(false);
+  const [baseQuality, setBaseQuality] = useState<BaseQuality>('native');
+  const [baseAttempt, reloadBase] = useState(0);
   const [tracking, track] = useState(false);
   const water = !!previous;
   const { catalogue, active, state, raw, filtered, grouped } = useLayers(
@@ -145,6 +148,7 @@ export function App() {
   );
   const update = (id: string, d: Display) => setPrefs((s) => ({ ...s, [id]: { ...s[id], ...d } }));
   const cancel = useCallback(() => {
+    pendingPick.current = undefined;
     identification.current?.abort();
     setFinding(false);
   }, []);
@@ -156,10 +160,14 @@ export function App() {
   const clear = useCallback(() => {
     cancel();
     discardReference();
-    selection([]);
+    selection((items) => items.length ? [] : items);
     selectIndex(0);
     warn(false);
   }, [cancel, discardReference]);
+  const beginLookup = useCallback(() => {
+    clear();
+    open((p) => p === 'info' ? null : p);
+  }, [clear]);
   const close = useCallback(() => {
     if (panel === 'info') clear();
     open(null);
@@ -296,15 +304,18 @@ export function App() {
         setLinkStatus('Buscando NC · ' + n + '/' + total))
         .then((page) => {
           if (ctrl.signal.aborted) return;
-          if (page.failed.length) notify(incomplete(page));
+          if (page.failed.length) {
+            notify(incomplete(page));
+            return;
+          }
           const ref = referenceFor(link.selected, page);
           if (ref) {
             markReference(ref);
             if (window.innerWidth < 1010) showLayers(false);
             return;
           }
-          if (page.matrix || !page.items.length || page.items.length > 1 || page.partial) {
-            if (!page.failed.length) notify(page.missing
+          if (page.matrix || page.items.length !== 1 || page.partial || page.missing) {
+            notify(page.missing
               ? 'El WFS publicó un registro sin geometría.'
               : page.matrix || page.items.length
                 ? 'Hay varias unidades posibles. Usá el buscador para elegir una.'
@@ -328,9 +339,9 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!engine) return;
-    failBase(false);
-    engine.changeBase(base, () => failBase(true));
-  }, [engine, base, revision]);
+    setBaseQuality('native');
+    engine.changeBase(base, setBaseQuality);
+  }, [engine, base, revision, baseAttempt]);
   useEffect(() => {
     if (!engine) return;
     engine.sync(active, filtered, prefs, base, water, bare, notify);
@@ -394,15 +405,19 @@ export function App() {
         hint.current.style.transform =
           'translate(' + Math.min(e.pixel[0] + 16, map.getSize()![0] - 235) + 'px,' + (e.pixel[1] + 17) + 'px)';
     });
+    // OpenLayers delays singleclick to distinguish a double click. A newer
+    // search or table pick during that delay cancels the original gesture.
+    const gesture = map.on('click', (e) => { pendingPick.current = e.originalEvent; });
     const click = map.on('singleclick', async (e) => {
+      if (pendingPick.current !== e.originalEvent) return;
+      pendingPick.current = undefined;
       if (draw || panel === 'report') return;
       if (bare) {
         peek(false);
         return;
       }
       out();
-      cancel();
-      discardReference();
+      beginLookup();
       if (mobile) showLayers(false);
       const items = engine.pick(e.pixel, mobile ? 8 : 3);
       if (!ids.includes(DEPARTMENTS) && items.length > 1) {
@@ -488,11 +503,11 @@ export function App() {
       cancel();
     });
     return () => {
-      unByKey([move, click, start]);
+      unByKey([move, gesture, click, start]);
       viewport.removeEventListener('pointerleave', out);
       out();
     };
-  }, [engine, map, mobile, draw, panel, active, filtered, ids, prefs, cancel, clear, discardReference, bare, workspace]);
+  }, [engine, map, mobile, draw, panel, active, filtered, ids, prefs, cancel, clear, beginLookup, bare, workspace]);
 
   const zoom = frame?.zoom ?? START_ZOOM;
   const retry = () => refresh((v) => v + 1);
@@ -523,7 +538,8 @@ export function App() {
         </div>
         <Search
           initialNc={link.selected}
-          onSearch={discardReference}
+          selected={current}
+          onSearch={beginLookup}
           locateReference={locateReference}
           layers={catalogue}
           map={map}
@@ -694,9 +710,10 @@ export function App() {
             Derechos de riego
           </button>
         )}
-        {tileFailure && (
-          <button className="base-error" onClick={() => setBase(base === 'streets' ? 'satellite' : 'streets')}>
-            Falló el mapa base. Cambiar a {base === 'streets' ? 'satélite' : 'calles'}
+        {(baseQuality === 'technical' || baseQuality === 'partial') && (
+          <button className="base-error" onClick={() => reloadBase(n => n + 1)}>
+            <RefreshCw size={15} />
+            {baseQuality === 'technical' ? 'Fondo técnico · Reintentar imagen' : 'Cobertura parcial · Reintentar'}
           </button>
         )}
         {notice && (
@@ -847,6 +864,7 @@ export function App() {
               id: g.id,
               name: g.name,
               color: prefs[g.id]?.color || layerColor(g.def, base),
+              paperColor: prefs[g.id]?.color || layerColor(g.def, 'light'),
               features: g.defs.flatMap((l) => filtered[l.id]?.features ?? []),
               partial: g.partial || g.loading || !!g.zoom,
             }))}
@@ -868,7 +886,8 @@ export function App() {
         <span>WGS 84</span>
         <span>Nivel {number(zoom, 1)}</span>
         <span className="credit">
-          {BASES[base].attribution} · IDECAM {active.some((l) => l.id.startsWith('ign:')) ? '· IGN' : ''}
+          {baseQuality === 'technical' ? 'Fondo técnico' : BASES[base].attribution}
+          {baseQuality === 'enlarged' && ' · Imagen ampliada'} · IDECAM {active.some((l) => l.id.startsWith('ign:')) ? '· IGN' : ''}
         </span>
       </footer>
     </main>

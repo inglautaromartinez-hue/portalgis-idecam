@@ -14,7 +14,7 @@ import css from './reportPrint.css?inline';
 
 export interface ReportProps {
   map: Map;
-  layers: { id: string; name: string; features: Feature[]; partial: boolean; color: string }[];
+  layers: { id: string; name: string; features: Feature[]; partial: boolean; color: string; paperColor: string }[];
   selected: { name: string; feature: Feature }[];
   drawings: Feature[];
   measures: Feature[];
@@ -176,7 +176,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       {capture.warning && <p className="warning">{capture.warning}</p>}
       {partial.length > 0 && <p className="warning">Cobertura parcial en {partial.map(l => l.name).join(', ')}. Puede haber elementos sin representar.</p>}
       {image && include.legend && layers.length > 0 && <section className="key">
-        {layers.map(l => <span key={l.id}><i style={{borderColor:l.color}} />{l.name}</span>)}
+        {layers.map(l => <span key={l.id}><i style={{borderColor: capture.paper ? l.paperColor : l.color}} />{l.name}</span>)}
       </section>}
       </div>
       {s.fields !== 'none' && selected.length > 0 && <section className="selection">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { fromLonLat } from 'ol/proj';
 import type OlMap from 'ol/Map';
-import { norm, padron, place, title, type Hit } from './portalConfig';
+import { nc, norm, padron, place, title, type Hit } from './portalConfig';
 import { search, type LayerDef } from './wfs';
 import { incomplete, referenceFor, type Reference } from './NcReference';
 import { matches } from './matches';
@@ -37,6 +37,7 @@ type Mode = keyof typeof modes;
 interface Props {
   layers: LayerDef[];
   initialNc: string;
+  selected?: Hit;
   locateReference: (value: Reference) => void;
   onSearch: () => void;
   hits: Hit[];
@@ -45,7 +46,7 @@ interface Props {
   notify: (s: string) => void;
   onOpen: () => void;
 }
-export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, locateReference, onSearch }: Props) {
+export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, selected, locateReference, onSearch }: Props) {
   const [mode, setMode] = useState<Mode>('nc');
   const [department, restrict] = useState('');
   const [q, setQ] = useState(initialNc);
@@ -74,6 +75,21 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
     show(false);
     input.current?.blur();
   }
+  // A pick can come from the map, table, link, result list or the arrows in
+  // Details. Commit its actual NC before painting, without rewriting a draft.
+  useLayoutEffect(() => {
+    if (!selected) return;
+    close();
+    if (mode === 'nc') {
+      reset();
+      setQ(nc(selected.feature));
+    }
+  }, [selected, mode]);
+  function edit(value: string) {
+    onSearch();
+    reset();
+    setQ(value);
+  }
   useEffect(() => {
     function outside(e: PointerEvent) {
       if (!form.current?.contains(e.target as Node)) close();
@@ -94,6 +110,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
   }, []);
   function go(l: LayerDef) {
     if (map) {
+      onSearch();
       zoomToLayer(map, l);
       close();
       setQ(l.name);
@@ -208,8 +225,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
             aria-label="Buscar por"
             value={mode}
             onChange={(e) => {
-              reset();
-              setQ('');
+              edit('');
               restrict('');
               setMode(e.target.value as Mode);
               input.current?.focus();
@@ -230,8 +246,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
           aria-label={modes[mode][1]}
           maxLength={450}
           onChange={(e) => {
-            setQ(e.target.value);
-            reset();
+            edit(e.target.value);
             show(true);
           }}
           onClick={() => show(true)}
@@ -242,8 +257,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
             type="button"
             aria-label="Limpiar búsqueda"
             onClick={() => {
-              setQ('');
-              reset();
+              edit('');
               input.current?.focus();
             }}
           >
@@ -261,6 +275,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
               aria-label="Departamento"
               value={department}
               onChange={(e) => {
+                onSearch();
                 restrict(e.target.value);
                 reset();
               }}
@@ -320,6 +335,7 @@ export function Search({ layers, hits, map, choose, notify, onOpen, initialNc, l
                   type="button"
                   key={k}
                   onClick={() => {
+                    onSearch();
                     setMode(k);
                     input.current?.focus();
                   }}

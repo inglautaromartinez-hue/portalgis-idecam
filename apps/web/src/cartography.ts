@@ -3,7 +3,8 @@ import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
-import XYZ from 'ol/source/XYZ';
+import { unByKey } from 'ol/Observable';
+import { baseTiles, type BaseQuality } from './baseTiles';
 import ImageLayer from 'ol/layer/Image';
 import ImageWMS from 'ol/source/ImageWMS';
 import { ScaleLine } from 'ol/control';
@@ -84,7 +85,7 @@ export function zoomToLayer(map: OlMap, l?: LayerDef) {
   fit(map, transformExtent(l?.bbox ?? MENDOZA, 'EPSG:4326', 'EPSG:3857'));
 }
 export function makeMap(target: HTMLElement, center: number[], zoom: number) {
-  const tile = new TileLayer<XYZ>({ zIndex: 0 });
+  const tile = new TileLayer({ zIndex: 0 });
   const selected = overlay([symbol('#113932', 5, 'transparent'), symbol('#ffdd58', 3, '#ffcb1e4d')], 500);
   const hover = overlay(symbol('#fffcef', 2.2, '#ffffff32'), 490);
   hover.set('skipReport', true);
@@ -170,6 +171,7 @@ export function makeMap(target: HTMLElement, center: number[], zoom: number) {
       const styleKey = [pref.label, pref.color, base, water].join('|');
       if (styleKey !== item.styleKey) {
         layer.setStyle(styleFor(def, pref, base, water));
+        if (def.parcel) layer.set('paperStyle', styleFor(def, pref, 'light', water), true);
         item.styleKey = styleKey;
       }
       if (data[id] !== item.batch) {
@@ -180,30 +182,37 @@ export function makeMap(target: HTMLElement, center: number[], zoom: number) {
       }
     });
   }
-  function changeBase(base: Base, onError: () => void) {
+  let releaseBase = () => {};
+  function changeBase(base: Base, onQuality: (value: BaseQuality) => void) {
+    releaseBase();
     const config = BASES[base];
     tile.set('baseName', config.name);
-    target.classList.toggle('technical', base === 'light');
+    target.classList.toggle('technical', base === 'light' || base === 'streets');
     tile.setVisible(base !== 'light');
     if (base === 'light') {
       tile.setSource(null);
+      releaseBase = () => {};
       return;
     }
-    const source = new XYZ({
-      url: config.url,
-      crossOrigin: 'anonymous',
-      maxZoom: 19,
-      transition: 180,
-      attributions: config.attribution,
-    });
-    let failures = 0;
-    source.on('tileloadend', () => {
-      failures = 0;
-    });
-    source.on('tileloaderror', () => {
-      if (++failures === 5 && tile.getSource() === source) onError();
-    });
-    tile.setSource(source);
+    const tiles = baseTiles(config, 160);
+    tile.setSource(tiles.source);
+    const update = () => {
+      const size = map.getSize();
+      if (size && tile.getSource() === tiles.source) onQuality(tiles.quality(map.getView(), size));
+    };
+    const listeners = [map.on('moveend', update), map.on('rendercomplete', update)];
+    const reconnect = () => {
+      if (tiles.hasGaps() && tile.getSource() === tiles.source) {
+        onQuality('native');
+        changeBase(base, onQuality);
+      }
+    };
+    window.addEventListener('online', reconnect);
+    releaseBase = () => {
+      window.removeEventListener('online', reconnect);
+      unByKey(listeners);
+      tiles.dispose();
+    };
   }
   function pick(pixel: number[], tolerance = 4) {
     const items: { layer: LayerDef; feature: Feature; name: string; parcel: boolean }[] = [];
@@ -234,6 +243,7 @@ export function makeMap(target: HTMLElement, center: number[], zoom: number) {
     drawings: drawings.getSource()!,
     measures: measures.getSource()!,
     dispose() {
+      releaseBase();
       map.setTarget(undefined);
       map.dispose();
       for (const { layer, raster } of dynamic.values()) {

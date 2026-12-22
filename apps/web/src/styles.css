@@ -387,7 +387,7 @@ h2,
 .map {
   position: absolute;
   inset: 0;
-  background-color: #536b6e;
+  background-color: #24434a;
   background-image:
     linear-gradient(#ffffff09 1px, transparent 1px), linear-gradient(90deg, #ffffff09 1px, transparent 1px);
   background-size: 48px 48px;
@@ -1176,6 +1176,9 @@ h2,
   }
   .bar .credit {
     font-size: 11px;
+    min-width: 0;
+    text-align: right;
+    line-height: 1.06;
   }
 }
 @media (max-width: 760px) {

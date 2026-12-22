@@ -2,7 +2,7 @@ import Map from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
-import XYZ from 'ol/source/XYZ';
+import { baseTiles } from './baseTiles';
 import VectorSource from 'ol/source/Vector';
 import { unByKey } from 'ol/Observable';
 import { getPointResolution, toLonLat, transformExtent } from 'ol/proj';
@@ -37,7 +37,7 @@ function render(map: Map, signal: AbortSignal) {
       resolve(ok);
     }
     const cancel = () => finish(false);
-    const timer = window.setTimeout(cancel, 8000);
+    const timer = window.setTimeout(cancel, 14000);
     const key = map.once('rendercomplete', () => finish(true));
     signal.addEventListener('abort', cancel, { once: true });
     map.renderSync();
@@ -67,14 +67,15 @@ function composite(map: Map, ratio: number) {
 // El mapa de impresión tiene su propio DOM y su propia vista. Nunca se modifica el original.
 export async function captureReport(map: Map, base: ReportBase, signal: AbortSignal) {
   const info = mapInfo(map);
-  const empty = { ...info, image: '', credit: '', warning: '' };
+  const empty = { ...info, image: '', credit: '', warning: '', paper: false };
   if (base === 'none') return empty;
-  const original = map.getLayers().item(0) as TileLayer<XYZ>;
+  const original = map.getLayers().item(0) as TileLayer;
   const current = Object.values(BASES).find(config => config.name === original.get('baseName')) || BASES.satellite;
   const config = base === 'current' ? (original.getVisible() ? current : null)
     : base === 'plain' ? null : BASES[base];
   // A fresh source detects failed tiles even when the live view already cached the error.
-  const source = config ? new XYZ({ url: config.url, maxZoom: 19, crossOrigin: 'anonymous', transition: 0 }) : undefined;
+  const tiles = config ? baseTiles(config) : undefined;
+  const source = tiles?.source;
   const credit = config ? [config.name, config.attribution].join(' · ') : 'Fondo técnico';
   const [w, h] = info.size;
   const ratio = Math.min(3, 3200 / Math.max(w,h));
@@ -83,14 +84,21 @@ export async function captureReport(map: Map, base: ReportBase, signal: AbortSig
   target.setAttribute('aria-hidden', 'true');
   document.body.appendChild(target);
   const tile = new TileLayer({ className: 'ol-layer report-base', source, visible: !!source });
-  const vectors = map.getAllLayers()
-    .filter((layer): layer is VectorLayer => layer instanceof VectorLayer && !layer.get('skipReport') && layer.isVisible(map.getView()))
-    .map(layer => new VectorLayer({
+  const visible = map.getAllLayers()
+    .filter((layer): layer is VectorLayer => layer instanceof VectorLayer && !layer.get('skipReport') && layer.isVisible(map.getView()));
+  const vectors = visible.map(layer => new VectorLayer({
       // Freeze membership while WFS requests for the next view may still be running.
       source: new VectorSource({ features: layer.getSource()?.getFeatures(), wrapX: false }),
       opacity: layer.getOpacity(), style: layer.getStyle(),
       zIndex: layer.getZIndex(), declutter: layer.getDeclutter(), renderOrder: layer.getRenderOrder() ?? undefined,
     }));
+  function paperStyles() {
+    visible.forEach((layer, index) => {
+      const style = layer.get('paperStyle');
+      if (style) vectors[index].setStyle(style);
+    });
+  }
+  if (!config || config === BASES.streets) paperStyles();
   const copy = new Map({
     target, controls: [], interactions: [], pixelRatio: ratio, layers: [tile, ...vectors],
     view: new View({
@@ -103,15 +111,18 @@ export async function captureReport(map: Map, base: ReportBase, signal: AbortSig
   try {
     const loaded = await render(copy, signal);
     signal.throwIfAborted();
-    if (loaded && !errors) {
+    if (loaded && !errors && !tiles?.hasGaps()) {
       try {
-        return { ...empty, image: composite(copy, ratio), credit };
+        const scaled = !!tiles && (tiles.wasEnlarged() || info.zoom > 19);
+        return { ...empty, image: composite(copy, ratio), paper: !config || config === BASES.streets,
+          credit: scaled ? credit + ' · Imagen ampliada desde una escala de menor detalle' : credit };
       } catch { /* Una base sin CORS obliga a regenerar los lienzos. */ }
     }
     copy.removeLayer(tile);
+    paperStyles();
     copy.renderSync();
     return {
-      ...empty, image: composite(copy, ratio), credit: 'Fondo técnico',
+      ...empty, image: composite(copy, ratio), credit: 'Fondo técnico', paper: true,
       warning: 'La base no se pudo capturar completa. Se imprimen las capas vectoriales sobre fondo blanco.',
     };
   } finally {
@@ -123,7 +134,7 @@ export async function captureReport(map: Map, base: ReportBase, signal: AbortSig
       layer.dispose();
     }
     tile.dispose();
-    source?.dispose();
+    tiles?.dispose();
   }
 }
 

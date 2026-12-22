@@ -42,6 +42,14 @@ El 18 de diciembre de 2026 se comprobaron los 18 parcelarios por código y un to
 
 Las intervenciones se filtran por objeto de mensura. El tema de riego utiliza las intervenciones CAM con campo de derecho y la red de riego. Su cobertura es parcial. Las capas históricas de Maipú y San Martín se distinguen del catastro actual. El catálogo IGN se adapta a las escalas efectivamente publicadas.
 
+## Cobertura del mapa base
+
+El visor y los informes validan la imagen antes de mostrarla. Una tesela HTTP 200 puede contener el aviso gris de Esri. La fuente satelital comprueba la cobertura por zona, solicita `blankTile=false` y verifica una muestra de píxeles. Si el índice de cobertura falla, se comprueba la imagen directamente.
+
+Cuando falta una tesela, se recorta su extensión exacta en la primera imagen disponible de hasta cuatro niveles anteriores. La leyenda indica «Imagen ampliada». Se conservan el encuadre, el nivel de zoom y las geometrías WFS. Si se agotan esos niveles, el mapa conserva el fondo técnico con reintento y el informe pasa a cartografía vectorial con aviso.
+
+Para comprobar cambios, usá el [caso de Tunuyán](https://portalgis-idecam.vercel.app/#map=-69.1810557,-33.6339151,18&base=satellite) en los niveles 18 y 19 y el [control de Capital](https://portalgis-idecam.vercel.app/#map=-68.848,-32.889,18&base=satellite) con detalle nativo. Verificá la vista previa de impresión y que al tocar otra parcela se actualicen la ficha, la selección y la NC. Las pruebas automáticas simulan imágenes grises, fallos de red y coberturas mixtas sin descargar datos.
+
 ## Rendimiento y límites
 
 - WFS 1.0.0 con BBOX y respuesta en EPSG:4326, longitud antes de latitud. El lienzo trabaja en EPSG:3857.
