@@ -1,3 +1,5 @@
+> **Referencia histórica.** Para el visor WFS actual usá [la guía de inicio](README.md).
+
 # PortalGIS IDECAM - checklist de demo institucional
 
 Autor/metadata: `laugis`
