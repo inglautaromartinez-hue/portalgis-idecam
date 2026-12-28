@@ -6,7 +6,8 @@ import LineString from 'ol/geom/LineString.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import { Fill, Stroke, Style, Text } from 'ol/style.js';
-import { parcelDxf, parcelRings, sideLength, vertexCsv, type Ring } from './parcelCad';
+import { parcelRings, sideLength, vertexCsv, type Ring } from './parcelCad';
+import { parcelDxf } from './parcelDxf';
 import './parcelTools.css';
 
 interface Props {
@@ -65,7 +66,7 @@ export default function ParcelTools({ map, feature, name, notify }: Props) {
     };
   }, [map, active, showing]);
 
-  function action(type: 'cotas' | 'dxf' | 'csv') {
+  function action(type: 'cotas' | 'dxf' | 'csv', version: 'R2000' | 'R12' = 'R2000') {
     if (type === 'cotas' && showing) return setActive(undefined);
     try {
       const rings = parcelRings(feature.getGeometry());
@@ -76,15 +77,17 @@ export default function ParcelTools({ map, feature, name, notify }: Props) {
         setActive({ feature, rings });
         return;
       }
-      const data = type === 'csv' ? vertexCsv(rings) : parcelDxf(rings);
+      const data = type === 'csv' ? vertexCsv(rings) : parcelDxf(rings, version);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(
         new Blob([data], { type: type === 'csv' ? 'text/csv;charset=utf-8' : 'application/dxf' }),
       );
-      link.download = (name.replace(/[^a-z0-9_-]+/gi, '_').slice(0, 90) || 'parcela') + '_5344.' + type;
+      const base = name.replace(/[^a-z0-9_-]+/gi, '_').slice(0, 90) || 'parcela';
+      link.download = base + (version === 'R12' ? '_5344_R12.' : '_5344.') + type;
       document.body.append(link);
       link.click();
       link.remove();
+      if (version === 'R12') notify('DXF R12 sin unidad automática. Elegí metros al importar.');
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
     } catch (e) {
       notify(e instanceof Error ? e.message : 'No se pudo procesar la parcela.');
@@ -98,7 +101,7 @@ export default function ParcelTools({ map, feature, name, notify }: Props) {
           <Ruler size={16} />
           Cotas
         </button>
-        <button className="secondary" title="Descargar polilíneas cerradas" onClick={() => action('dxf')}>
+        <button className="secondary" title="DXF AutoCAD 2000 · Polilíneas cerradas en metros" onClick={() => action('dxf')}>
           <FileDown size={16} />
           DXF
         </button>
@@ -112,6 +115,11 @@ export default function ParcelTools({ map, feature, name, notify }: Props) {
         <br />X Este · Y Norte · Datos gráficos aproximados en metros.
         {showing && ' Acercate para ver los lados cortos.'}
       </small>
+      <button className="legacy-dxf" onClick={() => action('dxf', 'R12')}
+        title="Solo para CAD antiguo. Al importar, elegí metros.">
+        <FileDown size={14} />
+        DXF R12 para CAD antiguo · 1 unidad = 1 m
+      </button>
     </div>
   );
 }

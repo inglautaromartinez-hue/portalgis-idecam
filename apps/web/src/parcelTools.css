@@ -22,3 +22,13 @@
   font-size: 11px;
   margin-top: 7px;
 }
+.parcel-tools .legacy-dxf {
+  color: var(--accent);
+  font-size: 12px;
+  min-height: 32px;
+  margin-top: 2px;
+  text-align: left;
+}
+.parcel-tools .legacy-dxf:hover {
+  text-decoration: underline;
+}
