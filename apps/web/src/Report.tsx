@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, FileText, Printer, X } from 'lucide-react';
 import { captureReport, type ReportBase, type ReportMap } from './reportMap';
 import { ReportDocument, polygons, sections, type ReportProps, type Settings } from './reportDocument';
+import { maxOffsetMm, reportRings } from './reportSides';
+import { isParcelFeature } from './parcelPublic';
 import { reportCrs } from './reportCoordinates';
 import { systems } from './coordinates';
 import './report.css';
@@ -35,7 +37,7 @@ function Preview({ data, onBack }: { data: Snapshot; onBack: () => void }) {
 
 export default function Report(props: ReportProps) {
   const [settings, setSettings] = useState<Settings>(() => ({
-    paper: 'A4', landscape: true, base: 'current', title: 'Informe cartográfico', subtitle: '',
+    paper: 'A4', landscape: true, vertices: 'sides', base: 'current', title: 'Informe cartográfico', subtitle: '',
     author: '', fields: 'recommended', area: polygons(props)[0]?.name || 'none',
     include: { legend: true, layers: false, measures: true, coordinates: true,
       north: true, scale: true, date: true, source: true },
@@ -71,6 +73,16 @@ export default function Report(props: ReportProps) {
 
   const options = polygons(props);
   const planar = reportCrs(props.crs);
+  const geometry = props.selected.find(item => isParcelFeature(item.feature))?.feature.getGeometry();
+  const counts = useMemo(() => {
+    if (!geometry) return;
+    try {
+      const { total, originalTotal } = reportRings(geometry);
+      if (total < originalTotal) return { total, originalTotal };
+    } catch {
+      // The report already includes a warning if the geometry cannot be read.
+    }
+  }, [geometry]);
   return <aside className="rp-panel" aria-label="Informe cartográfico">
     <div className="rp-bar">
       <FileText size={20} color="var(--accent)"/><h2>Informe cartográfico</h2>
@@ -135,10 +147,21 @@ export default function Report(props: ReportProps) {
           </label>;
         })}
       </fieldset>
+      {settings.include.coordinates && counts && (
+        <label>Vértices de la parcela
+          <select value={settings.vertices}
+            onChange={e => change({ vertices: e.target.value === 'original' ? 'original' : 'sides' })}>
+            <option value="sides">Agrupar por lado · {counts.total} vértices</option>
+            <option value="original">Mostrar originales · {counts.originalTotal} vértices</option>
+          </select>
+        </label>
+      )}
       {settings.include.coordinates && <p className="rp-projection">
         <b>Vértices en {systems[planar].name} · EPSG:{planar}</b><br/>
-        Cuatro esquinas del encuadre y vértices de la parcela seleccionada.
-        La tabla incluye cada lado en metros (EPSG:5344). Acercá el mapa para dar espacio a las cotas.
+        {counts && settings.vertices === 'sides'
+          ? <>El mapa y la tabla agrupan tramos alineados con un desvío de hasta {maxOffsetMm} mm. Se conservan la superficie y el perímetro originales. </>
+          : 'Se incluyen las cuatro esquinas del encuadre y los vértices originales de la parcela seleccionada. '}
+        Cotas en metros (EPSG:5344). Acercá el mapa para dar espacio a las cotas.
         {props.crs === '4326' && ' Con el visor en grados se usa la faja 2 para el informe.'}
       </p>}
     </div>

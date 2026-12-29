@@ -2,7 +2,8 @@ import { toLonLat } from 'ol/proj.js';
 import type Geometry from 'ol/geom/Geometry.js';
 import type Polygon from 'ol/geom/Polygon.js';
 import { defaultCrs, readCoordinates, type Crs } from './coordinates';
-import { parcelRings, sideLength } from './parcelCad';
+import { sideLength } from './parcelCad';
+import { reportRings, type VertexMode } from './reportSides';
 
 export type PlanarCrs = Exclude<Crs, '4326'>;
 export function reportCrs(crs: Crs): PlanarCrs {
@@ -29,10 +30,10 @@ export function frameRows(area: Polygon, crs: PlanarCrs) {
   }));
 }
 
-export function parcelRows(geometry: Geometry | undefined, crs: PlanarCrs) {
+export function parcelRows(geometry: Geometry | undefined, crs: PlanarCrs, mode: VertexMode = 'sides') {
   try {
-    const rings = parcelRings(geometry);
-    // Match the CAD/CSV vertex order. Each ring has its own closing side.
+    const { rings, originalTotal } = reportRings(geometry, mode);
+    // Both the table and the map use this same sequence of original points.
     const rows = rings.flatMap(({ part, index, vertices }) => {
       const group = rings.length > 1 ? 'P' + part + ' · A' + (index + 1) + ' · ' : '';
       return vertices.map((start, i) => {
@@ -46,9 +47,9 @@ export function parcelRows(geometry: Geometry | undefined, crs: PlanarCrs) {
         };
       });
     });
-    return { rows, total: rows.length, simple: rings.length === 1 };
+    return { rows, originalTotal, total: rows.length, simple: rings.length === 1 };
   } catch {
-    return { rows: [], total: 0, simple: false };
+    return { rows: [], originalTotal: 0, total: 0, simple: false };
   }
 }
 
@@ -114,7 +115,12 @@ export function reportSymbols(parcel: Parcel, area: Polygon, width: number) {
     const rx = 1.4 + text.length * .94;
     const offset = 4.8 + Math.abs(nx) * (rx - 2);
     for (const distance of [offset, offset + 4, -offset]) {
-      const x = mid.x + nx * distance, y = mid.y + ny * distance;
+      // On a narrow phone frame there may be room for the label but not
+      // the full leader. Shorten it without covering the measured side.
+      const x = Math.max(rx + 1, Math.min(width - rx - 1, mid.x + nx * distance));
+      const y = Math.max(3.8, Math.min(height - 3.8, mid.y + ny * distance));
+      const gap = Math.sign(distance) * (nx * (x - mid.x) + ny * (y - mid.y));
+      if (gap < Math.abs(nx) * (rx - 1) + Math.abs(ny) * 2.35) continue;
       if (!reserve({ x, y, rx, ry: 2.8 })) continue;
       dimensions.push({ x, y, mid, text, label: row.label + ' – ' + row.to });
       break;

@@ -11,6 +11,7 @@ import { toLonLat } from 'ol/proj';
 import { getArea, getLength } from 'ol/sphere';
 import { systems, type Crs } from './coordinates';
 import { corners, frameRows, parcelRows, projectedVertex, reportCrs, reportSymbols, formatSide, type PlanarCrs } from './reportCoordinates';
+import { maxOffsetMm, type VertexMode } from './reportSides';
 import { areaTest } from './reportArea';
 import { reportFields, reportFieldLabel, reportParcelMetrics } from './reportFieldProfiles';
 import { isParcelFeature, metricsFor } from './parcelPublic';
@@ -37,6 +38,7 @@ export const sections = {
 export interface Settings {
   paper: 'A4' | 'A3';
   landscape: boolean;
+  vertices: VertexMode;
   title: string;
   subtitle: string;
   author: string;
@@ -123,6 +125,8 @@ function Reference({ capture, parcel, crs }: {
         : <p>La geometría de la parcela no permite obtener sus vértices.</p>)}
     </div>
     {parcel?.total ? <p>Coordenadas del vértice inicial de cada lado. Cotas cartográficas en POSGAR 2007, faja 2 (EPSG:5344).
+      {parcel.total < parcel.originalTotal && <> Se muestran {parcel.total} lados a partir de {parcel.originalTotal} vértices originales
+        (desvío máximo admitido de {maxOffsetMm} mm). Superficie y perímetro según la geometría completa.</>}
       {!parcel.simple && ' P indica la parte y A el anillo. Cada anillo cierra en su propio V1.'}</p> : null}
     {rows.some(row => !row.value) && <p className="warning">Los guiones indican coordenadas que no se pudieron transformar.</p>}
     {warning && <p className="warning">{warning}</p>}
@@ -203,11 +207,12 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
   const { size, image, widthMeters } = capture;
   const crs = reportCrs(props.crs);
   const feature = selected.find(item => isParcelFeature(item.feature))?.feature;
-  const parcel = include.coordinates && feature ? parcelRows(feature.getGeometry(), crs) : undefined;
+  const parcel = include.coordinates && feature ? parcelRows(feature.getGeometry(), crs, s.vertices) : undefined;
   const edges = s.paper === 'A4' ? [210, 297] : [297, 420];
   const [width, height] = s.landscape ? edges.reverse() : edges;
   const split = image && selected.length === 1 && s.fields === 'recommended' && s.landscape;
-  const available = split ? (width - 24) * .67 : width - 24;
+  // Leave room for the A–D markers straddling the edges of the printed frame.
+  const available = (width - 24) * (split ? .67 : 1) - (include.coordinates ? 6 : 0);
   const extraRows = Math.min(2, Math.max(0, (parcel?.total ?? 0) - 4));
   const reserve = include.coordinates ? 126 + 5 * extraRows : 78;
   const mapWidth = Math.min(available, (height - reserve) * size[0] / size[1]);
