@@ -1,0 +1,103 @@
+.top .map-presets .preset-trigger {
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid #7fe4ce91;
+  background: #0d514f;
+  color: #eefffb;
+  margin: 0 3px 0 0;
+  font-size: 13px;
+}
+.top .map-presets .preset-trigger:hover,
+.top .map-presets .preset-trigger[aria-expanded=true] { background: #176c65 }
+.top .map-presets .preset-trigger[data-active=true] { background: #bdf7e8; color: #103e3e }
+.top .preset-choices {
+  background: var(--panel);
+  color: var(--text);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: var(--gap);
+  z-index: 12;
+  width: min(310px, calc(100% - 2 * var(--gap)));
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  padding: 9px;
+}
+.preset-choices h2 { font-size: 16px; margin: 5px 10px 10px }
+.top .preset-choices button {
+  width: 100%;
+  color: var(--text);
+  justify-content: flex-start;
+  text-align: left;
+  padding: 11px;
+  height: auto;
+  gap: 12px;
+}
+.top .preset-choices button:hover { background: var(--soft) }
+.top .preset-choices button[aria-pressed=true] { background: var(--tint); color: var(--accent) }
+.preset-choices button > svg:first-child, .power-legend header svg:first-child { color: var(--accent) }
+.preset-choices button > svg:last-child, .power-legend header button { margin-left: auto }
+.preset-choices small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px }
+.power-legend { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; padding: 8px; font-size: 13px }
+.power-legend header, .study header { display: flex; align-items: center; gap: 7px }
+.power-legend header { padding-left: 5px }
+.power-legend h3 { font-size: 15px }
+.power-legend header button { min-width: 28px; height: 28px; border-radius: 8px }
+.power-legend p, .power-legend > small { color: var(--muted); display: block; padding: 3px 6px 6px }
+.power-legend > small { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-size: 11.5px }
+.power-legend .net-toggle { width: 100%; padding: 0 5px; font-size: 12.5px; min-height: 37px; border-radius: 7px; justify-content: flex-start }
+.power-legend .net-toggle > svg:first-child { width: 34px; height: 14px }
+.power-legend .net-toggle > svg:last-child { color: var(--accent) }
+.power-legend .net-toggle[aria-pressed=false] { font-weight: 500; color: var(--muted) }
+.power-legend .net-toggle[aria-pressed=false] > svg:first-child { opacity: .35 }
+.power-legend .net-toggle[aria-pressed=false] > svg:last-child,
+.power-legend .net-toggle small { margin-left: auto; color: var(--muted); font-weight: 500 }
+.net-extra summary { cursor: pointer; font-weight: 700; color: var(--accent); font-size: 13px; padding: 4px 2px }
+.net-extra[open] > * { margin-bottom: 8px }
+.cats .power-open, .power-legend button:hover, .study-export button:hover { background: var(--tint); color: var(--accent) }
+.study {
+  --copper: #95400d;
+  --peach: #fff1df;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.dark .study { --copper: #ffc185; --peach: #442e21 }
+.study header { font-size: 15px; font-weight: 800 }
+.study header > svg { color: var(--copper) }
+.study [role=status] { background: var(--panel); padding: 10px; border-radius: 9px }
+.study [role=status]:has(.study-area) { background: var(--peach); color: var(--copper) }
+.study .study-area { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums }
+.study .warning { margin-top: 5px; color: var(--copper); font-size: 12px; font-weight: 700 }
+.study label { color: var(--muted); font-weight: 700; font-size: 12px }
+.study select { width: 100%; margin-top: 4px; font-size: 13px; color: var(--text) }
+.study-lines > div { display: grid; padding: 5px 0; border-bottom: 1px solid var(--line) }
+.study-lines span, .study small, .study details p { font-size: 12px; color: var(--muted) }
+.study details p { margin-bottom: 6px }
+.study a, .study summary { color: var(--accent); font-weight: 700 }
+.study-export { display: flex; gap: 5px }
+.study-export button { background: var(--panel); border-radius: 8px; border: 1px solid var(--line); font-size: 12px; gap: 4px; min-height: 36px; flex: auto }
+@media (max-width:1280px) {
+  .top .utilities > button span { display: none }
+}
+@media (min-width:761px) and (max-width:1060px), (max-width:369px) {
+  .top .preset-trigger strong, .top .preset-trigger svg:last-child { display: none }
+  .top .map-presets .preset-trigger { width: 36px; padding: 0; margin: 0 }
+}
+@media (max-width:760px) {
+  .top .map-presets .preset-trigger { padding: 0 7px; gap: 4px }
+  .power-legend .net-toggle { min-height: 42px }
+}
+@media (max-width:460px) { .brand b { display: none } }
+@media (max-width:350px) { .top { padding: 0 7px } .brand h1 {font-size: 17px} }
+.details .drawer-head .pager { margin: 0 3px 0 auto; white-space: nowrap; font-size: 12px }
+@media (max-width:760px) {
+  .details:has(.study) .drawer-inner { padding-top: 8px }
+  .details:has(.study) footer { padding: 8px 16px }
+  .details .study { padding: 10px; margin-top: 8px; gap: 8px }
+}

@@ -1,0 +1,83 @@
+.coord-bar, .coord-picker, .coord-picker label, .coord-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.coord-bar {
+  gap: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.coord-readout {
+  color: #f5fcfc;
+  padding: 0 4px;
+  height: 29px;
+  gap: 9px;
+  border-radius: 6px;
+  font-weight: 620;
+}
+.coord-readout b {
+  color: #86e4d5;
+  font-weight: 700;
+}
+.coord-readout span + span {
+  border-left: 1px solid #ffffff35;
+  padding-left: 9px;
+}
+.coord-copy { opacity: .75; }
+.coord-picker label {
+  color: #f2fbfa;
+  font-weight: 650;
+  position: relative;
+  background: #ffffff0d;
+  border: 1px solid #93d5cf55;
+  border-radius: 7px;
+  padding: 0 8px;
+  height: 27px;
+}
+.coord-readout:hover, .coord-picker label:hover { background: #ffffff1c; }
+.coord-picker label:focus-within { outline: 2px solid #78decb; }
+.coord-code { color: #93e6d9; font-weight: 600; }
+.coord-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.coord-picker option, .coord-picker optgroup { background: var(--panel); color: var(--text); }
+.bar .coord-warning svg { color: #ffcf80; }
+@media (min-width: 761px) and (max-width: 945px) {
+  .coord-name { display: none; }
+}
+@media (max-width: 760px) {
+  .coord-bar {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    font-size: 12px;
+    min-width: 0;
+    gap: 4px;
+  }
+  .coord-picker label { height: 32px; }
+  .coord-picker select { font-size: 16px; }
+  .coord-readout { height: 34px; }
+}
+@media (max-width: 580px) {
+  .coord-name, .coord-aim { display: none; }
+  .coord-picker, .coord-picker label { gap: 4px; }
+  .coord-picker label { padding: 0 6px; }
+  .coord-readout { gap: 6px; padding: 0; }
+  .coord-readout span + span { padding-left: 6px; }
+}
+@media (max-width: 399px) {
+  .coord-bar { font-size: 11px; }
+  .coord-copy { display: none; }
+}
+@media (max-width: 355px) {
+  .coord-bar { font-size: 10px; }
+  .coord-readout { gap: 3px; }
+  .coord-picker label { padding: 0 3px; }
+}

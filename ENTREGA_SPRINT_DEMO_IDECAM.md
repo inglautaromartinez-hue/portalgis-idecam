@@ -1,3 +1,5 @@
+> **Referencia histórica.** Para el visor WFS actual usá [la guía de inicio](README.md).
+
 # Entrega sprint demo PortalGIS IDECAM
 
 Cambios incorporados para la versión demo:

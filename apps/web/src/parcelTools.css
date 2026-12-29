@@ -1,0 +1,34 @@
+.parcel-tools {
+  margin: 9px 0 12px;
+}
+.parcel-tools > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.parcel-tools button.secondary {
+  flex: 1;
+  font-size: 12px;
+  padding: 7px 5px;
+  gap: 5px;
+}
+.parcel-tools button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.parcel-tools small {
+  display: block;
+  font-size: 11px;
+  margin-top: 7px;
+}
+.parcel-tools .legacy-dxf {
+  color: var(--accent);
+  font-size: 12px;
+  min-height: 32px;
+  margin-top: 2px;
+  text-align: left;
+}
+.parcel-tools .legacy-dxf:hover {
+  text-decoration: underline;
+}

@@ -1,3 +1,5 @@
+> **Referencia histórica.** Para el visor WFS actual usá [la guía de inicio](../README.md).
+
 # Publicacion rapida de demo
 
 Objetivo: exponer la web local sin cambiar seed, catalogo ni API.
