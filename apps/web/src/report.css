@@ -1,7 +1,7 @@
 .rp-panel,.rp-preview {
   color:var(--text); background:var(--panel); border:1px solid var(--line);
   border-radius:16px; box-shadow:0 8px 36px #0c29312b; overflow:hidden;
-  font-size:14px; line-height:1.4; text-align:left;
+  font:14px/1.4 Arial, "Liberation Sans", Helvetica, sans-serif; text-align:left;
 }
 .rp-panel { position:absolute; z-index:50; top:78px; bottom:46px; right:70px; width:370px; display:flex; flex-direction:column }
 .rp-bar { display:flex; align-items:center; flex:none; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line) }

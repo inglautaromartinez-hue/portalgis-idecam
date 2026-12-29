@@ -308,7 +308,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       </>}
       {s.fields !== 'none' && s.area !== 'none' && <Intersections {...data} />}
       <footer>{include.source && <span>Fuentes · IDECAM{feature?.get('FUENTE') === 'IDE Mendoza' && ' · Parcela de IDE Mendoza'}{layers.some(l => l.id.startsWith('ign:')) && ' · IGN'}</span>}
-        <span>Documento de consulta · Las mediciones son orientativas.</span></footer>
+        <span className="disclaimer">Documento de consulta · Los valores planimétricos consignados están sujetos a la precisión de la cartografía de origen.</span></footer>
     </main>
   </>;
 });
