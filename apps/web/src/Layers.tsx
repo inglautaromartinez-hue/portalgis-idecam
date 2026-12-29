@@ -1,3 +1,5 @@
+import { PowerLegend } from './power/MapPresets';
+import { networkByLayer } from './power/config';
 import { useMemo, useState } from 'react';
 import {
   Check,
@@ -56,6 +58,10 @@ const icons: Record<string, typeof Map> = {
 };
 const palettes = ['#80f8eb', '#ffffff', '#ffee77', '#f57952', '#1479bc', '#00776f'];
 interface Props {
+  power: boolean;
+  powerPanel: () => void;
+  leavePower: () => void;
+  context: string;
   catalogue: LayerDef[];
   groups: Group[];
   state: string;
@@ -269,7 +275,7 @@ export function Layers(p: Props) {
               <Focus size={15} />
               Ir a la extensión
             </button>
-            {!def.predicate && (
+            {!def.predicate && !(p.power && networkByLayer(id)) && (
               <label>
                 <input
                   type="checkbox"
@@ -344,7 +350,12 @@ export function Layers(p: Props) {
                 <Plus />
               </button>
             )}
-            {p.groups.map(renderLayer)}
+            {p.power && <PowerLegend {...p} leave={p.leavePower} />}
+            {p.groups.filter(g => !p.power || !networkByLayer(g.id)).map(renderLayer)}
+            {p.power && p.groups.some(g => networkByLayer(g.id)) && <details className="net-extra">
+              <summary>Estilos y tablas de redes</summary>
+              {p.groups.filter(g => networkByLayer(g.id)).map(renderLayer)}
+            </details>}
             <div className="heading">
               <h3>Agregar capas</h3>
               <button className="link" onClick={() => goCatalog()}>
@@ -352,6 +363,9 @@ export function Layers(p: Props) {
               </button>
             </div>
             <div className="cats">
+              {!p.power && <button className="power-open" onClick={p.powerPanel}>
+                <Zap/>Redes eléctricas<ChevronRight/>
+              </button>}
               {['Límites y territorio', 'Servicios', 'Intervenciones CAM', 'Infraestructura'].map((group) => {
                 const Icon = icons[group];
                 return (

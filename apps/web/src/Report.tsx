@@ -144,7 +144,8 @@ export default function Report(props: ReportProps) {
     </div>
     <div className="rp-action">
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="rp-primary" disabled={busy} onClick={preview}>
+      {props.study?.busy && <span role="status">Calculando franjas…</span>}
+      <button type="button" className="rp-primary" disabled={busy || props.study?.busy} onClick={preview}>
         {busy ? 'Preparando informe…' : 'Vista previa'} <ArrowRight size={16}/>
       </button>
     </div>

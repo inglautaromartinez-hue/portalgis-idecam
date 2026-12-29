@@ -1,3 +1,4 @@
+import { networkByLayer } from './power/config';
 import OlMap from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
@@ -47,6 +48,9 @@ function styleFor(layer: LayerDef, pref: Display, base: Base, water: boolean): S
   if (water && layer.id === RIGHTS) return rightsStyle;
   const color = pref.color || layerColor(layer, base);
   const plain = symbol(color, layer.parcel ? 1 : 1.9, layer.parcel ? 'rgba(0,0,0,0)' : color + '25');
+  const network = networkByLayer(layer.id);
+  const halo = network && new Style({ stroke: new Stroke({ color: '#fffffff2', width: 4.6 }) });
+  if (network) plain.setStroke(new Stroke({ color, width: 2.65, lineDash: [...network.dash] }));
   const text = new Text({
     font: 'bold 12px sans-serif',
     fill: new Fill({ color: '#102931' }),
@@ -59,17 +63,19 @@ function styleFor(layer: LayerDef, pref: Display, base: Base, water: boolean): S
     text,
     image: plain.getImage()!,
   });
+  const normalStyle = halo ? [halo, plain] : plain;
+  const withText = halo ? [halo, labeled] : labeled;
   return (f, res) => {
     if (layer.id === DEPARTMENTS && res > 12) {
       text.setText(String(f.get('DEPARTAMEN') ?? ''));
       text.setOverflow(false);
       return labeled;
     }
-    if (!pref.label || res > 2.5) return plain;
+    if (!pref.label || res > 2.5) return normalStyle;
     const label = String(f.get(pref.label) ?? '');
-    if (!label) return plain;
+    if (!label) return normalStyle;
     text.setText(label);
-    return labeled;
+    return withText;
   };
 }
 

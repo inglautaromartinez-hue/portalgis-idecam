@@ -2,6 +2,15 @@
 
 Visor catastral de Mendoza del Colegio de Agrimensura de Mendoza. La web usa React, TypeScript y OpenLayers. Puede servirse como contenido estático y consulta los WFS de IDECAM e IGN desde el navegador. No requiere una descarga provincial, una base PostGIS ni una sesión administrativa.
 
+## Mapas temáticos
+
+En **Mapas → Redes eléctricas** se superponen el parcelario, EDEMSA, EDESTE, cooperativas y alta tensión. Se puede partir de una parcela seleccionada. **Volver a mi mapa** restaura las capas y los filtros anteriores. El visor independiente sigue funcionando.
+
+- [Abrir el mapa](https://portalgis-idecam.vercel.app/#tema=redes) · [Ejemplo en Godoy Cruz](https://portalgis-idecam.vercel.app/#tema=redes&nc=052513547653987000009).
+- La vista general WMS es solo visual. Al acercarse se consultan vectores WFS. Para el análisis se consulta siempre el entorno de la geometría seleccionada (200 m de margen) en las cuatro fuentes WFS 2.0, incluso si alguna está oculta. Los puntos de NC aproximada no generan análisis.
+- Un worker calcula franjas y superficies geodésicas sin duplicar solapamientos. Cambiar el escenario de media tensión reutiliza los datos de la misma parcela. Una respuesta incompleta o una tensión sin ancho conocido se advierte también en las descargas y en el informe. Las franjas son orientativas y no acreditan servidumbres.
+- **Compartir** conserva la NC, las capas visibles y el escenario. Para abrir el mapa directamente usá `#tema=redes`. Se admiten `mt=unknown`, `mt=open`, `mt=bundled` y `mt=compact`. El CSV conserva la NC completa. Al importarlo en una planilla, elegí texto para esa columna.
+
 ## Inicio rápido
 
 Usá Node 22.14 o posterior y Corepack. Desde la raíz del repositorio ejecutá

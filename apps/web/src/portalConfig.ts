@@ -1,3 +1,4 @@
+import { readPreset } from './power/session';
 import type Feature from 'ol/Feature';
 import type { LayerDef } from './wfs';
 import type { AttributeFilter } from './matches';
@@ -102,7 +103,8 @@ export function readLink(hash: string) {
     zoom: valid ? z : START_ZOOM,
     base: Object.hasOwn(BASES, base) ? base : ('satellite' as Base),
     selected: /^\d{16}(\d{5})?$/.test(selected) ? selected : '',
-    ids: p.has('layers') ? [...new Set(p.getAll('layers').filter(Boolean))].slice(0, 40) : [PARCELS],
+    ...readPreset(p),
+    hasMap: valid,
     label: ['PADRON', 'NOMENCLATU', 'NRO_PLANO'].find((l) => l === p.get('label')) || '',
     departments:
       p

@@ -1,3 +1,4 @@
+import { NETWORKS, networkByLayer, WFS_URL } from './power/config';
 import type Feature from 'ol/Feature.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import { cleanProperties } from './publicData';
@@ -19,7 +20,7 @@ export interface LayerDef {
   predicate?: string;
 }
 
-const CAM = 'https://geonode-cam.marketsis.com.ar/geoserver/wfs';
+const CAM = WFS_URL;
 const IGN = 'https://wms.ign.gob.ar/geoserver/ows';
 const crs = 'EPSG:4326';
 const geojson = new GeoJSON({ dataProjection: crs, featureProjection: 'EPSG:3857' });
@@ -70,7 +71,7 @@ const curated: [string, string, string, string, number?][] = [
   ['parcelario_irrigado_epsg4326', 'Parcelas irrigadas', 'Irrigación', '#178772', 12],
   ['red_riego_actual_4326', 'Red de riego', 'Irrigación', '#129bdb', 10],
   ['Hidrograf_a', 'Hidrografía', 'Irrigación', '#2865ca', 9],
-  ['linea_alta_tension', 'Líneas de alta tensión', 'Infraestructura', '#de5c21'],
+
   ['red_electrica', 'Red eléctrica', 'Infraestructura', '#c8552c', 11],
   ['Red_Distribuci_n_Gas_ENARGAS0', 'Distribución de gas · ENARGAS', 'Infraestructura', '#c88117', 11],
   ['Red_EDEMSA_media_tension0', 'Media tensión · EDEMSA', 'Infraestructura', '#d65430', 11],
@@ -108,6 +109,8 @@ export const FALLBACK: LayerDef[] = [
     ...define('geonode:' + (parcel === '06' ? suffix : 'a__LGS_GRP_oct_' + suffix), name, 'Parcelas', '#08a39c', 13),
     parcel, bbox, fields: slimFields, geometry: 'MultiPolygon',
   })),
+  ...NETWORKS.map(n => define(n.layer, n.id === 'alta' ? 'Líneas de alta tensión' : 'Media tensión · ' + n.label,
+    'Infraestructura', n.color, n.id === 'alta' ? 10 : 16)),
   ...curated.map(([id, name, group, color, zoom]) => define('geonode:' + id, name, group, color, zoom)),
   ...subsets.map(([key, name, value]) => ({
     ...define('geonode:parcelas_intervenciones', name, 'Intervenciones CAM', '#9550bd', 9),
@@ -239,7 +242,9 @@ export async function query(layer: LayerDef, bbox: number[] | null, signal: Abor
   if (offset) params.startIndex = String(offset);
   if (layer.parcel) params.sortBy = 'fid_1 A';
   const properties = parcelFields(layer, slim);
-  if (properties) params.propertyName = properties.join(',');
+  const network = networkByLayer(layer.typeName);
+  if (network) params.propertyName = network.fields;
+  else if (properties) params.propertyName = properties.join(',');
   const predicates = [layer.predicate, cql].filter(Boolean);
   if (bbox) {
     if (!validBox(bbox)) throw new Error('El encuadre WFS no es válido.');

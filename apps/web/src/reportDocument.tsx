@@ -1,3 +1,6 @@
+import type { Study } from './power/usePowerStudy';
+import { scenarios, nameOfNetwork } from './power/config';
+import { areaLabel, asNumber, caution, warning, studyTitle, width as bandWidth } from './power/exports';
 import { memo } from 'react';
 import type Feature from 'ol/Feature';
 import type Map from 'ol/Map';
@@ -15,6 +18,7 @@ import type { ReportBase, ReportMap } from './reportMap';
 import css from './reportPrint.css?inline';
 
 export interface ReportProps {
+  study?: Study;
   map: Map;
   crs: Crs;
   layers: { id: string; name: string; features: Feature[]; partial: boolean; color: string; paperColor: string }[];
@@ -195,6 +199,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
   const { capture, props, settings: s, when } = data;
   const { layers, selected, measures, drawings } = props;
   const { include } = s;
+  const power = props.study?.result;
   const { size, image, widthMeters } = capture;
   const crs = reportCrs(props.crs);
   const feature = selected.find(item => isParcelFeature(item.feature))?.feature;
@@ -254,6 +259,7 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       {partial.length > 0 && <p className="warning">Cobertura parcial en {partial.map(l => l.name).join(', ')}. Puede haber elementos sin representar.</p>}
       {image && include.legend && layers.length > 0 && <section className="key">
         {feature && <span><i className="selection-key" />Parcela seleccionada</span>}
+        {!!power?.affected && <span><i style={{borderColor:'#be3909', background:'#ffc182'}} />Franja de referencia</span>}
         {layers.map(l => <span key={l.id}><i style={{borderColor: capture.paper ? l.paperColor : l.color}} />{l.name}</span>)}
       </section>}
       </div>
@@ -266,6 +272,23 @@ export const ReportDocument = memo(function ReportDocument(data: DocumentProps) 
       </section>}
       </div>
       {include.coordinates && <Reference capture={capture} parcel={parcel} crs={crs} />}
+      {props.study && <section>
+        <h2>Redes eléctricas · Franjas de referencia</h2>
+        {power ? <>
+          <p><strong>{studyTitle(power)}{power.affected > 0 && ' · ' + areaLabel(power)}</strong>
+            {' · Media tensión · ' + scenarios[power.medium]}</p>
+          {warning(power) && <p className="warning">{warning(power)}</p>}
+          {power.view.rows.length > 0 && <table>
+            <thead><tr><th>Red</th><th>Tensión</th><th>Por lado</th><th>Ancho total</th></tr></thead>
+            <tbody>{power.view.rows.map((r,i) => <tr key={i}>
+              <td>{nameOfNetwork(r.source)}</td><td>{asNumber(r.voltage!)} kV</td>
+              <td>{bandWidth(r)}</td><td>{bandWidth(r,2)}</td>
+            </tr>)}</tbody>
+          </table>}
+          <p>Se consideran las cuatro redes, incluso las ocultas. Las franjas se recortan a la parcela y se calcula la superficie geodésica sin duplicar superposiciones. {image && !!power.affected && 'El cruce estimado se indica en naranja.'}</p>
+        </> : <p className="warning">{props.study.error || 'Consulta pendiente'}</p>}
+        <p>{caution}</p>
+      </section>}
       {include.layers && layers.length > 0 && <>
         <h2>Capas activas</h2>
         <table><thead><tr><th>Capa</th><th>Elementos cargados</th><th>Cobertura</th></tr></thead>

@@ -25,7 +25,7 @@ import {
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
-import { intersects } from 'ol/extent';
+import { getCenter, intersects } from 'ol/extent';
 import { unByKey } from 'ol/Observable';
 import type { BaseQuality } from './baseTiles';
 import { makeMap, fit, zoomToLayer, type Engine } from './cartography';
@@ -65,6 +65,13 @@ import { Layers } from './Layers';
 import { Details } from './Details';
 import { Irrigation } from './Irrigation';
 
+import { MapPresets } from './power/MapPresets';
+import { usePowerStudy } from './power/usePowerStudy';
+import { usePowerContext } from './power/context';
+import { networksPreset, writeWorkspace, type Workspace } from './power/session';
+import './power/power.css';
+
+const StudyPanel = lazy(() => import('./power/StudyPanel'));
 const Report = lazy(() => import('./Report'));
 const Sketch = lazy(() => import('./Sketch'));
 const Attributes = lazy(() => import('./Attributes'));
@@ -133,6 +140,10 @@ export function App() {
   const [baseAttempt, reloadBase] = useState(0);
   const [tracking, track] = useState(false);
   const water = !!previous;
+  const [beforePower, setBeforePower] = useState<Workspace | undefined>(() =>
+    link.power ? { ids: [PARCELS], departments: [], prefs: {} } : undefined);
+  const power = !!beforePower;
+  const [medium, setMedium] = useState(link.scenario);
   const { catalogue, active, state, raw, filtered, grouped } = useLayers(
     frame,
     ids,
@@ -146,6 +157,8 @@ export function App() {
   const busy = grouped.some((g) => g.loading);
   const draw = panel === 'draw' || panel === 'measure';
   const current = selected[index];
+  const study = usePowerStudy(map, power ? current : undefined, medium, revision, bare);
+  const context = usePowerContext(map, ids, prefs, grouped, power && !bare, revision);
   const hits = useMemo(
     () =>
       active.flatMap((layer) =>
@@ -186,8 +199,8 @@ export function App() {
   }, [clear]);
   const close = useCallback(() => {
     if (panel === 'info') clear();
-    open(null);
-  }, [panel, clear]);
+    open(power && current && (panel === 'share' || panel === 'report') ? 'info' : null);
+  }, [panel, clear, power, current]);
   function panelTo(p: Panel) {
     cancel();
     peek(false);
@@ -207,9 +220,60 @@ export function App() {
     }
     if (panel === 'table' && tableId === id) open(null);
   }
+  // A direct theme link must not reopen the preset after the user exited it.
+  const selectedNc = reference?.digits || (current?.layer.parcel ? nc(current.feature) : '');
+  const priorLink = useRef({ power, selectedNc });
+  const parcelLabel = prefs[PARCELS]?.label;
+  useEffect(() => {
+    const prior = priorLink.current;
+    priorLink.current = { power, selectedNc };
+    if (!power && !prior.power) return;
+    const params = new URLSearchParams(location.hash.slice(1));
+    writeWorkspace(params, power, medium, previous ?? ids, departments, parcelLabel);
+    if (selectedNc) {
+      if (params.get('nc') !== selectedNc) params.delete('map');
+      params.set('nc', selectedNc);
+    } else if (prior.selectedNc || prior.power !== power) params.delete('nc');
+    const hash = params.toString();
+    if (hash !== location.hash.slice(1))
+      history.replaceState(history.state, '', location.pathname + location.search + (hash ? '#' + hash : ''));
+  }, [power, medium, ids, departments, parcelLabel, previous, selectedNc]);
+  function powerPanel() {
+    if (!power) {
+      setBeforePower({ ids: previous ?? ids, departments, prefs });
+      setPrevious(undefined);
+      setIds([...networksPreset]);
+      setDepartments([]);
+      setPrefs({ [PARCELS]: { label: prefs[PARCELS]?.label } });
+      hide([]);
+      if (current && !current.layer.parcel) clear();
+      else if (current) { selection([current]); selectIndex(0); }
+    }
+    panelTo(current?.layer.parcel ? 'info' : null);
+    showLayers(window.innerWidth >= 1010);
+    if (!current?.layer.parcel && window.innerWidth < 1010)
+      notify('Redes eléctricas · Tocá una parcela para ver el cruce');
+  }
+  function restoreWorkspace() {
+    if (!beforePower) return;
+    setIds(beforePower.ids);
+    setDepartments(beforePower.departments);
+    setPrefs(beforePower.prefs);
+    setBeforePower(undefined);
+    setMedium('unknown');
+  }
+  function leavePower() {
+    if (!beforePower) return;
+    restoreWorkspace();
+    const keep = current?.layer.parcel && beforePower.ids.includes(PARCELS);
+    if (keep) { selection([current]); selectIndex(0); }
+    else clear();
+    panelTo(keep ? 'info' : null);
+  }
   function waterPanel() {
     if (!water) {
-      setPrevious(ids);
+      setPrevious(beforePower?.ids ?? ids);
+      restoreWorkspace();
       setIds([RIGHTS, WATER]);
       clear();
       hide([]);
@@ -270,11 +334,8 @@ export function App() {
       map: [...toLonLat(view.getCenter()!).map((v) => v.toFixed(7)), view.getZoom()!.toFixed(2)].join(','),
       base, crs,
     });
-    for (const id of ids.length ? ids : ['']) params.append('layers', id);
-    if (departments.length) params.set('deps', departments.join(','));
-    if (prefs[PARCELS]?.label) params.set('label', prefs[PARCELS].label);
-    if (current?.layer.parcel && nc(current.feature)) params.set('nc', nc(current.feature));
-    if (reference) params.set('nc', reference.digits);
+    writeWorkspace(params, power, medium, ids, departments, parcelLabel);
+    if (selectedNc) params.set('nc', selectedNc);
     share(location.href.split('#')[0] + '#' + params);
     panelTo('share');
   }
@@ -340,6 +401,18 @@ export function App() {
                 : 'Sin coincidencias en los ' + page.sources + ' WFS parcelarios.');
             return;
           }
+          const geometry = page.items[0].feature.getGeometry();
+          if (!link.hasMap && geometry) fit(e.map, geometry.getExtent(), true);
+          else if (geometry && mobileMedia.matches && link.power) {
+            // A link framed on desktop can put the lot under the phone's bottom sheet.
+            const center = getCenter(geometry.getExtent());
+            const size = e.map.getSize();
+            const pixel = e.map.getPixelFromCoordinate(center);
+            if (size && pixel && pixel[1] >= size[1] - window.innerHeight * 0.49) {
+              e.map.getView().centerOn(center, size, [size[0] / 2 - 16, size[1] * 0.25]);
+            }
+          }
+          if (window.innerWidth < 1010) showLayers(false);
           selection(page.items.map((item) => ({ ...item, name: item.layer.name })));
           open('info');
         })
@@ -534,6 +607,8 @@ export function App() {
       ? 'Identificando…'
       : busy
         ? 'Consultando WFS…'
+        : context === 'error'
+          ? 'Redes incompletas · Reintentar'
         : parcels && zoom < MIN_PARCEL_ZOOM
           ? 'Acercate para ver parcelas'
           : grouped.some((g) => g.errors)
@@ -572,6 +647,8 @@ export function App() {
           }}
         />
         <div className="utilities">
+          <MapPresets power={power} water={water} choosePower={powerPanel}
+            chooseWater={waterPanel} restore={water ? leaveWater : leavePower} />
           <button onClick={shareView} aria-label="Compartir mapa" title="Compartir mapa">
             <Share2 />
             <span>Compartir</span>
@@ -602,7 +679,8 @@ export function App() {
         )}
         <div className="hint" ref={hint} hidden />
         {workspace ? (
-          <Layers
+          <Layers key={power ? 'power' : 'default'}
+            power={power} powerPanel={powerPanel} leavePower={leavePower} context={context}
             catalogue={catalogue}
             state={state}
             ids={ids}
@@ -748,6 +826,7 @@ export function App() {
               peek(false);
               return;
             }
+            if (context === 'error') return retry();
             if ((zoom < MIN_PARCEL_ZOOM && parcels) || grouped.some((g) => g.partial && !g.errors))
               map?.getView().animate({ zoom: Math.max(zoom + 1, 15), duration: 350 });
             else retry();
@@ -763,7 +842,10 @@ export function App() {
           {status}
         </button>
         {panel === 'info' && current && map && (
-          <Details
+          <Details power={power} key={study?.digits ?? 'feature'}
+            networkStudy={study && <Suspense fallback={<p>Consultando redes…</p>}>
+              <StudyPanel study={study} medium={medium} change={setMedium} retry={retry}/>
+            </Suspense>}
             map={map}
             notify={notify}
             items={selected}
@@ -804,6 +886,7 @@ export function App() {
                   <p>
                     El enlace guarda el encuadre, la base, las capas, el sistema de coordenadas y la nomenclatura seleccionada. Los dibujos,
                     mediciones y filtros quedan en tu sesión.
+                    {power && ' También se comparte el escenario de media tensión.'}
                   </p>
                   <input value={shareUrl} readOnly onFocus={(e) => e.target.select()} />
                   <button className="primary" onClick={() => copy(shareUrl)}>
@@ -829,6 +912,11 @@ export function App() {
                     Desde el nivel {MIN_PARCEL_ZOOM} se dibujan las parcelas. Tocá una para consultar su ficha. Si
                     hay varias, recorré las coincidencias con las flechas.
                   </p>
+                  <h3>Consultá redes eléctricas</h3>
+                  <p>En Mapas elegí Redes eléctricas. Buscá una nomenclatura o tocá una parcela.
+                    La ficha permite comparar escenarios de media tensión y descargar el cruce.
+                    El cálculo consulta las cuatro redes aunque ocultes alguna. Las franjas son orientativas.
+                    Para recuperar las capas y filtros anteriores, elegí Volver a mi mapa.</p>
                   <h3>Leé y copiá coordenadas</h3>
                   <p>
                     La barra inferior muestra el puntero o, al desplazar el mapa, el centro. En el celular usá el centro.
@@ -888,6 +976,7 @@ export function App() {
         )}
         {engine && map && panel === 'report' && (
           <Report
+            study={study}
             crs={crs}
             map={map}
             onClose={close}
@@ -900,7 +989,7 @@ export function App() {
               color: prefs[g.id]?.color || layerColor(g.def, base),
               paperColor: prefs[g.id]?.color || layerColor(g.def, 'light'),
               features: g.defs.flatMap((l) => filtered[l.id]?.features ?? []),
-              partial: g.partial || g.loading || !!g.zoom,
+              partial: g.partial || g.loading || !!g.zoom || !!g.errors,
             }))}
           />
         )}

@@ -24,6 +24,8 @@ export function Details({
   share,
   report,
   boundary,
+  networkStudy,
+  power,
 }: {
   map: OlMap;
   notify: (message: string) => void;
@@ -36,6 +38,8 @@ export function Details({
   share: () => void;
   report: () => void;
   boundary: boolean;
+  networkStudy?: React.ReactNode;
+  power?: boolean;
 }) {
   const [filter, setFilter] = useState('');
   const { feature: f, name, layer } = items[index];
@@ -76,30 +80,32 @@ export function Details({
       </div>
     );
   }
+  const pager = items.length > 1 && (
+    <div className="pager">
+      <button
+        className="icon"
+        aria-label="Anterior"
+        onClick={() => pick((index + items.length - 1) % items.length)}
+      >
+        <ChevronLeft />
+      </button>
+      {index + 1} de {items.length}{!power && ' objetos'}
+      <button className="icon" aria-label="Siguiente" onClick={() => pick((index + 1) % items.length)}>
+        <ChevronRight />
+      </button>
+    </div>
+  );
   return (
     <section className="drawer details">
       <header className="drawer-head">
         <h2>{layer.parcel ? 'Ficha parcelaria' : 'Identificación'}</h2>
+        {power && pager}
         <button className="icon" aria-label="Cerrar ficha" onClick={close}>
           <X />
         </button>
       </header>
       <div className="drawer-inner">
-        {items.length > 1 && (
-          <div className="pager">
-            <button
-              className="icon"
-              aria-label="Anterior"
-              onClick={() => pick((index + items.length - 1) % items.length)}
-            >
-              <ChevronLeft />
-            </button>
-            {index + 1} de {items.length} objetos
-            <button className="icon" aria-label="Siguiente" onClick={() => pick((index + 1) % items.length)}>
-              <ChevronRight />
-            </button>
-          </div>
-        )}
+        {!power && pager}
         {boundary && (
           <p className="warning">
             Selección cerca de un límite o con superposición. Verificá la geometría resaltada.
@@ -129,6 +135,7 @@ export function Details({
             </div>
           </div>
         )}
+        {networkStudy}
         <div className="actions">
           <button className="secondary" onClick={zoom}>
             <Focus />
