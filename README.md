@@ -74,3 +74,9 @@ Para comprobar cambios, usá el [caso de Tunuyán](https://portalgis-idecam.verc
 - Se mantiene la API anterior de catálogos, administración y estadísticas para integraciones independientes. Sus rutas de archivos locales son opcionales y están [documentadas por separado](docs/datos-locales.md). No se incluyen instantáneas ni se exponen credenciales en la web.
 
 Autor original del proyecto · laugis
+
+## Visitas al portal
+
+El panel privado de [Vercel Web Analytics](https://vercel.com/idecam/portalgis-idecam/analytics) permite consultar vistas y visitantes en producción. Cada carga del documento registra una vista de la portada. Las búsquedas, movimientos del mapa, fichas y cambios de capa no suman vistas adicionales. La integración descarta rutas específicas, parámetros y fragmentos del enlace. Los dominios de producción permitidos se definen en `apps/web/src/analytics.ts`. Al agregar un dominio hay que actualizar esa lista.
+
+Para verificar una publicación, abrí el portal en una sesión sin bloqueadores y comprobá en Red que se carga el script de Vercel y se envía una sola vista de la portada, incluso al abrir un enlace con parcela. Las vistas previas y el desarrollo local quedan excluidos.

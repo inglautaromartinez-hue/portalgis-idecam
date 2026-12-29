@@ -25,6 +25,7 @@
     "@turf/bbox-clip": "7.4.0",
     "@turf/bbox": "7.4.0",
     "@turf/area": "7.4.0",
+    "@vercel/analytics": "2.0.1",
     "@vitejs/plugin-react": "^4.3.1",
     "ol": "^10.3.1",
     "proj4": "^2.11.0",
